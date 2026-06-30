@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lesson 8：非线性 MPC / iLQR / DDP——你双臂的主战场</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="../index.html">&larr; 返回首页</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# Lesson 8：非线性 MPC / iLQR / DDP——你双臂的主战场
+
+📂 本课页面（英文原版）
+- 🌀 [nonlinear_mpc-zh.html](../nonlinear_mpc-zh.html) —— 深度文章：DDP、iLQR、SQP、实时迭代，从线性 MPC 停下的地方继续
+
+这一课是整条主线的终点，也是**人形/足式机器人运动控制的核心方法**。前 7 课的一切——PID、LQR、QP-MPC——都假设 $\dot x=Ax+Bu$ 线性。但你的双臂动力学
+
+$$M(q)\ddot q+C(q,\dot q)\dot q+g(q)=\tau$$
+
+**本质非线性**（惯性矩阵 $M(q)$ 随构型变，科氏项 $C(q,\dot q)\dot q$ 是速度的二次型，重力 $g(q)$ 随姿态变），还带接触。这一课讲清楚线性假设崩了之后怎么办。分 6 个模块，外加一条把 Lesson 4 LQR 亲手改成 iLQR 的实操路线。
+
+---
+
+## 模块 1：三根支柱如何崩塌
+
+LQR 与线性 MPC 的整座大厦建立在一个性质之上：**动力学仿射、代价二次**。这两点结合，给了你三根支柱。当 $x_{k+1}=f(x_k,u_k)$ 里的 $f$ 非线性时，这三根全垮。逐根看清它怎么垮，比记住"非线性很难"重要得多——因为后面三类方法正是分别去补救这三根。
+
+**支柱 1：代价不再是 $U$ 的二次型。**
+
+线性动态下，condensing（凝聚）把状态消掉，代价整理成漂亮的
+
+$$J=\tfrac12 U^\top H U+(F^\top x_0)^\top U+\text{const}.$$
+
+非线性下，把控制序列推演出来的状态是 $U$ 的**嵌套非线性函数**：
+
+$$x_k=\underbrace{f(f(\cdots f(x_0,u_0),u_1),\cdots,u_{k-1})}_{\text{关于 }u_0,\dots,u_{k-1}\text{ 非线性}}.$$
+
+把它代回二次阶段代价 $\ell(x_k,u_k)=x_k^\top Q x_k+u_k^\top R u_k$，得到的是 $U$ 的一般非凸函数。**没有任何 condensing 技巧能把它变回二次型，没有任何 Riccati 能闭式分解它。**
+
+**支柱 2：QP 不再凸。**
+
+$J(U)$ 的 Hessian 不再是常数——它通过 $f$ 的线性化依赖于 $U$。于是 $H\succeq0$ 不再有保证 →**可能有局部极小、鞍点** → 求解器可能卡住或停在次优解。这是从 Lesson 7"唯一全局最优"到"只能保证局部最优"的根本退化。你*仍然可以近似*这个 Hessian（这正是 SQP 做的），但近似带来误差，收敛不再一蹴而就。
+
+**支柱 3：Hessian 依赖状态（轨迹）。**
+
+线性时 $H=2(\mathcal B^\top\bar Q\mathcal B+\bar R)$ 由 $A,B$ **离线算一次永久复用**；在线只是每步一次矩阵-向量乘加一次定 Hessian 的 QP。非线性时，与 $A,B$ 对应的量是雅可比
+
+$$A_i=\frac{\partial f}{\partial x}\Big|_{\bar x_i,\bar u_i},\qquad B_i=\frac{\partial f}{\partial u}\Big|_{\bar x_i,\bar u_i},$$
+
+它们在**当前对轨迹的猜测处**求值。求解器一迭代，线性化点就移动，等效 $H$ 随之改变。**预分解不再是一次性成本——要么每次迭代付一次，要么每个 MPC 步至多付一次（RTI），要么干脆放弃 QP 框架（DDP）。**
+
+**Bellman 原理仍然成立——但救不了你。** 动态规划方程
+
+$$V_k(x)=\min_u\big[\ell(x,u)+V_{k+1}(f(x,u))\big]$$
+
+对任意 $f$、任意代价都成立。问题在于 $V_k(x)$ 不再二次，而是 $\mathbb R^n$ 上的一般非线性函数，精确表示它要无穷多信息——这正是 Bellman 本人造词的**维数灾难 (curse of dimensionality)**。所以原理在，闭式解没了：你要么**近似 $V_k$**（DDP、iLQR），要么**根本不算 $V_k$，直接解完整 NLP**（多重打靶）。
+
+> 应对哲学有一条主线贯穿所有方法：**既然没法一步解出全局最优，那就"猜一条轨迹 → 在它附近线性化/二次化 → 解一个局部子问题改进它 → 迭代"。** 下面几种方法都是这个思想的不同实现，区别只在"局部子问题"长什么样、约束怎么进、迭代到第几次就停。
+
+---
+
+## 模块 2：DDP / iLQR——沿轨迹反复"线性化 + LQR 扫描"
+
+这是**现代机器人学的主力**，你一定要吃透。它的口号是：**把 Bellman 直接用在非线性问题上，但只在当前轨迹附近做局部二次近似。** 换句话说，它把 Lesson 4 的 Riccati 递推"循环化"了。
+
+**iLQR（迭代 LQR, iterative LQR）的循环——重复到收敛：**
+
+**第 1 步：仿真（当前猜测）。** 有一条标称（名义）控制序列 $\{\bar u_k\}$（初始可以是粗糙猜测，甚至全零）。把它通过**真实非线性动态** $f$ 推演，得到名义轨迹 $\{\bar x_k\}$，其中 $\bar x_{k+1}=f(\bar x_k,\bar u_k)$。
+
+**第 2 步：线性化 + 二次化。** 在轨迹的**每个时间步**，定义偏差 $\delta x_i=x_i-\bar x_i$、$\delta u_i=u_i-\bar u_i$。把动态一阶线性化：
+
+$$\delta x_{i+1}\approx A_i\,\delta x_i+B_i\,\delta u_i,\qquad A_i=\frac{\partial f}{\partial x}\Big|_{\bar x_i,\bar u_i},\quad B_i=\frac{\partial f}{\partial u}\Big|_{\bar x_i,\bar u_i}.$$
+
+把阶段代价二次化（围绕同一点泰勒展开）：
+
+$$\ell(x_i,u_i)\approx \ell_i+q_i^\top\delta x_i+r_i^\top\delta u_i+\tfrac12\delta x_i^\top Q_i\delta x_i+\delta x_i^\top S_i\delta u_i+\tfrac12\delta u_i^\top R_i\delta u_i,$$
+
+其中 $Q_i,S_i,R_i,q_i,r_i$ 是代价的泰勒系数。**注意 $A_i,B_i$ 每步都不同——这就是一个 LTV（线性时变, linear time-varying）系统加一个二次代价，也就是一个时变 LQR 问题。**
+
+**第 3 步：后向扫描 (backward pass)——类 Riccati 递推。** 终端条件 $V_N=Q_f$、$v_N=q_f$（来自终端代价），按 $i=N-1,\dots,0$ 从后往前推：
+
+$$\boxed{\begin{aligned}
+K_i &= (R_i+B_i^\top V_{i+1}B_i)^{-1}(B_i^\top V_{i+1}A_i+S_i^\top)\\[3pt]
+k_i &= (R_i+B_i^\top V_{i+1}B_i)^{-1}(B_i^\top v_{i+1}+r_i)\\[3pt]
+V_i &= Q_i+A_i^\top V_{i+1}A_i-K_i^\top(R_i+B_i^\top V_{i+1}B_i)K_i\\[3pt]
+v_i &= q_i+A_i^\top v_{i+1}-K_i^\top(R_i+B_i^\top V_{i+1}B_i)k_i
+\end{aligned}}$$
+
+这一扫描同时产出两样东西：**反馈增益 $K_i$**（修正相对名义轨迹的偏差）和**前馈修正 $k_i$**（把整条轨迹朝最优方向推）。前两行与 Lesson 4 的离散 LQR 增益公式一模一样，区别只是 $A,B$ 带下标 $i$、外加一个携带梯度信息的"值梯度"向量 $v_i$。**关键性质：后向扫描是 $O(N)$ 的——比解一个 $Nm\times Nm$ 凝聚 QP 便宜得多，而且不需要任何显式 QP 求解器，Riccati 取代了它。**
+
+**第 4 步：前向 rollout (forward pass) + 线搜索。** 带线搜索参数 $\alpha\in(0,1]$，按 $i=0,\dots,N-1$ 施加新控制律：
+
+$$\delta u_i=-K_i\,\delta x_i-\alpha\,k_i,\qquad u_i=\bar u_i+\delta u_i.$$
+
+**iLQR 用线性 rollout**（$\delta x_{i+1}=A_i\delta x_i+B_i\delta u_i$）；**完整 DDP 用非线性 rollout**（$x_{i+1}=f(x_i,u_i)$，在真实动态上推演）。对 $\alpha$ 做线搜索（Armijo 回溯：$\alpha=1,\tfrac12,\tfrac14,\dots$ 直到代价真的下降）**确保代价单调下降**——这是阻止从糟糕初值发散的护栏。
+
+**第 5 步：** 用新轨迹替换名义轨迹，回到第 2 步，**迭代到收敛**（$\|k_i\|$ 足够小）。
+
+**DDP 的二阶项是什么？** DDP（微分动态规划, Differential Dynamic Programming, Jacobson & Mayne 1970）是 iLQR 的"全二阶"版本：它在后向扫描里**还保留动态 $f$ 的二阶导数**——即 $\partial^2 f/\partial x^2$、$\partial^2 f/\partial(x,u)$、$\partial^2 f/\partial u^2$ 这些**张量**，让值函数的二阶展开更准。代价是每步要算并收缩这些张量，更贵；回报是收敛更快（接近牛顿法的二次收敛）。**iLQR（Tassa 等 2014 推广）= 丢掉那个二阶张量项的高斯-牛顿近似**，工程上最常用，因为便宜、稳、对大多数机器人问题够用。两者都是**局部收敛**：最优解附近二次/超线性收敛，初值太差可能发散——所以线搜索和好的热启动很重要。
+
+**约束怎么办？** DDP/iLQR **本质是无约束的**（和 LQR 一样）。控制 box 约束（力矩限位）可以在前向 rollout 里**钳位 (clamp)**，但这会破坏 Riccati 的最优性保证；更干净的是 **control-limited DDP / box-DDP**（Tassa 2014）在后向扫描里解一个小的 box-QP。一般不等式约束（摩擦锥、自碰撞）需要**增广拉格朗日 (augmented Lagrangian) 或障碍函数**扩展（如 ALTRO）。这正是"DDP 系约束处理弱"的来源，也是它和 SQP 的主要分界。
+
+> **为什么这对机器人完美**：每次迭代核心就是一个**时变 LQR**——你 Lesson 4 学的 Riccati 直接复用，只是 $A_k,B_k$ 每步重算！"反复线性化 + LQR"把非线性问题拆成一串你已经会解的线性问题，而且后向扫描天然 $O(N)$、天然产出反馈策略 $u_k=u_k^{\text{ff}}-K_k(x_k-\bar x_k)$，正好是轨迹跟踪要的结构。**MIT Cheetah、Boston Dynamics、宇树的运动控制器都用这类方法的变体。**
+
+---
+
+## 模块 3：SQP——把整个问题当非线性规划
+
+**SQP（序贯二次规划, Sequential Quadratic Programming）** 是更通用的路子：把整个非线性最优控制问题看成一个大的**非线性规划 (NLP)**，不利用"它恰好是个最优控制"的时序结构，而是当通用约束优化来解。循环如下（一个 MPC 步内可迭代多次）：
+
+1. **构造 QP 子问题**：在当前解 $(\bar X,\bar U)$ 附近**线性化约束、二次化拉格朗日函数 (Lagrangian)** → 得到一个对增量 $\Delta U$（或 $(\Delta X,\Delta U)$）的 QP：
+$$\min_{\Delta U}\ \tfrac12\Delta U^\top H\Delta U+g^\top\Delta U\quad\text{s.t. 线性化后的约束};$$
+2. **解 QP** 得到搜索方向 $\Delta U$；
+3. **价值函数 (merit function) + 线搜索**：沿 $\Delta U$ 取步长 $\alpha$，用 merit function（如 $\ell_1$ 罚函数：代价 + 约束违反的加权和）判断这一步是否"既降代价又降约束违反"，由此选 $\alpha$（或用信赖域）；同时监控连续性间隙 $\|x_{k+1}-\Phi(x_k,u_k)\|$；
+4. 更新 $\bar U\leftarrow\bar U+\alpha\Delta U$，**迭代**到间隙和 $\|\Delta U\|$ 都足够小。
+
+每个 QP 子问题都和线性 MPC 同构——$H$ 分块、约束线性——但 $A_i,B_i$ 每次迭代都变，所以 $H$ 也变。**用精确 Hessian 时 SQP 在解附近二次收敛；用 BFGS 等近似时超线性收敛。** SQP 是 SNOPT、acados、绝大多数生产级 NLP 求解器的底层主力。
+
+**DDP/iLQR vs SQP 的区别（实战选型）：**
+
+- **DDP/iLQR**：**利用最优控制的时序结构**（动态按时间链式耦合），后向扫描天然 $O(N)$、天然出反馈策略；但**只天然处理动态等式约束**，处理一般不等式约束（关节限位、摩擦锥）较笨拙——要么钳位破坏最优性，要么靠 box-DDP / 增广拉格朗日变体。
+- **SQP**：**能处理任意等式/不等式约束**（力矩限位、摩擦锥、自碰撞全都能直接写成 $g(x,u)\le0$），更通用更重；不"自动"利用时序稀疏性，但**好的实现会显式利用**（见模块 5 的多重打靶稀疏性）。
+
+机器人界两条路都有人走：腿足运动多用 DDP/iLQR 家族（Crocoddyl、ALTRO），带复杂约束的全身规划常用 SQP（acados 里的 SQP-RTI、带通用约束的多重打靶）。
+
+---
+
+## 模块 4：实时迭代 (RTI)——让 NMPC 跑得动
+
+NMPC 每步要迭代到收敛 → 太慢，跟不上 1kHz。**关键洞见（Diehl 等 2002）**：
+
+> 在滚动时域里，**你根本不需要每步都迭代到完全收敛**。系统在动，$x_k$ 在相邻步之间只变一点点，上一步的最优轨迹就是**极好的热启动**——每个采样周期**只做一次 SQP/DDP 迭代**，靠"平移一步热启动 (warm start + shift)"，优化器就能在时间上"追踪"真实最优解，往往足够跟踪轨迹。
+
+**RTI（Real-Time Iteration）** 用"每次迭代的精度"换"时间上的实时性"——对快速系统这是唯一可行的选择。它的杀手锏是把计算**拆成两阶段**，把反馈延迟压到最低：
+
+- **准备阶段 (preparation)**：在拿到新测量*之前*就能做的所有重活——沿热启动轨迹积分、线性化得到 $A_i,B_i,d_i$、组装并分解 Hessian。这些**上一步就能预先算好**。
+- **反馈阶段 (feedback)**：新测量 $x_k$ 一到，**只解一个已经准备好的小 QP**，得到 $u_0$ 立刻下发——微秒级。
+
+热启动的"平移 (shift)"具体是：把上一步的解 $(u_0,\dots,u_{N-1})$ 左移一格变成 $(u_1,\dots,u_{N-1},u_{N-1})$（末端复制或外推），再仿真出对应状态轨迹作为新的线性化点。`acados` 这个库就是干这个的，是机器人 NMPC 现在的事实标准之一；正是 RTI 让 NMPC 能在嵌入式 ARM 上以 50–200 Hz 跑无人机、自动驾驶、机械臂。
+
+> 这把 Lesson 7 的"热启动"思想推到极致：不仅热启动 QP，连"线性化/分解"都跨周期复用、提前算。
+
+---
+
+## 模块 5：直接法的两种打法 + 接触这个大魔王
+
+**Shooting vs Collocation（打靶 vs 配点）**——把连续最优控制离散成有限维 NLP 的两种方式：
+
+**单/多重打靶 (single / multiple shooting)**：核心变量是控制。**单次打靶**只把 $U$ 当决策变量，状态全靠从 $x_0$ 积分 rollout 得到（DDP 属于这个思想）。**多重打靶 (multiple shooting)** 则把状态 $x_1,\dots,x_N$ 和控制 $u_0,\dots,u_{N-1}$ **都**留作决策变量，把动态作为**连续性约束 (continuity constraint)** 强制：
+
+$$\begin{aligned}
+\min_{x_{1:N},u_{0:N-1}}\ &\sum_{k=0}^{N-1}\ell(x_k,u_k)+V_f(x_N)\\
+\text{s.t.}\quad & x_{k+1}=\Phi(x_k,u_k)\quad(\text{连续性})\\
+& x_0=\hat x,\quad g(x_k,u_k)\le0,\quad h(x_N)\le0,
+\end{aligned}$$
+
+其中 $\Phi$ 是数值积分器（如 RK4）在一个采样区间上的传播。收敛时积分轨迹与决策状态吻合；优化中那个非零的"打靶间隙"正是求解器要驱往零的量。多重打靶对非线性系统**优于凝聚**的理由：(1)**可利用稀疏性**——每条连续性约束只耦合 $(x_k,u_k,x_{k+1})$，KKT 矩阵带状，专用求解器（acados、HPIPM、Forces Pro）做到对时域 $O(N)$，凝聚是 $O(N^3)$；(2)**数值条件更好**，决策变量有物理意义，长时域下 Hessian 不爆；(3)**初始化更灵活**，可用粗规划热启动整条状态轨迹；(4)**状态路径约束很自然**，直接是对 $x_k$ 的界/不等式约束。
+
+**直接配点 (direct collocation)**：状态和控制**都作为决策变量**，但用**多项式约束**连接相邻节点——不显式积分，而是要求轨迹多项式在配点处满足微分方程（动态作为等式约束）。数值条件更好，处理不稳定系统更稳（误差不会像打靶那样沿时间放大），腿足轨迹优化（如 TOWR）常用。
+
+**接触 (contact)——这是人形/双臂操作最难的地方：**
+
+腿落地、手抓物、双臂协同推一个物体——接触让动态出现**不连续/互补约束**：接触力 $\lambda\ge0$、间隙 $\phi(q)\ge0$，且 $\lambda\cdot\phi(q)=0$（只在接触即 $\phi=0$ 时力非零）——这就是 **LCP 互补条件 (complementarity)**。它使问题**非光滑、非凸**，标准基于梯度的方法会挂（梯度在接触切换处不连续）。主流应对：
+
+- **混合整数 MPC**：把"接触/不接触"当离散决策变量（最干净但组合爆炸、贵）；
+- **接触隐式 (contact-implicit) 轨迹优化**：把互补约束**松弛**进优化（如 $\lambda\cdot\phi\le\epsilon$），让优化器**自己发现何时接触**，不需预设——人形在不平地形、被推恢复时尤其需要；
+- **预设接触序列 + 全身 MPC**：先规划步态/接触时序（哪只脚何时着地），再在每段**光滑动态**上跑 NMPC——人形里最常用的工程折中，Crocoddyl 的四足小跑就是这么做的。
+
+> 这是当前**最活跃的研究前沿之一**，也很可能和你的双臂操作课题直接相关（双臂抓取/装配 = 多接触优化：抓取面、夹爪力、被操作物与环境的接触都是互补约束）。
+
+---
+
+## 模块 6：和你双臂研究的完整对接 + 回到分离原理
+
+把这一课放进你的研究语境。
+
+**全身控制的两个层次（务必分清"瞬时"和"预测"）：**
+
+- **WBC-QP（Lesson 7，whole-body control QP）**：每周期一个 QP，**无预测**——它求解"在当前这一瞬，怎么把多任务（末端跟踪、平衡、接触力分配）投影到力矩上"，是"瞬时最优"的力矩分配。快（kHz）、稳、是底层标配。它看不到未来。
+- **全身 NMPC / whole-body NMPC（本课）**：向前**预测 $N$ 步**的非线性优化，**有预瞄**——能规划"几步之后才落地的脚步""拐弯前的重心转移""双臂搬运时为避免翻倒提前调整的躯干姿态"。代价是计算，靠 RTI + acados/Crocoddyl 落地（数十~百 Hz）。
+- **两者分层组合**是事实标准：**上层 NMPC 低频（几十 Hz）给参考轨迹 + 反馈增益，下层 WBC-QP 高频（kHz）跟踪并做最终力矩分配。** 你做双臂时大概率就是这个架构。
+
+**为什么常用质心动力学 (centroidal dynamics)：** 全阶刚体动力学维度高（人形 30+ 自由度），直接塞进 NMPC 太慢。工程上常把模型**降阶到质心动力学**——只描述总动量、角动量随接触力的演化（机器人对外的"净效应"），把肢体细节留给下层 WBC。这让上层 NMPC 维度可控、跑得快，是腿足/人形 MPC 的标准简化。
+
+**你会直接用到的库（按定位记）：**
+- **acados** —— 嵌入式 NMPC + RTI 的事实标准，多重打靶 + SQP-RTI + HPIPM，C 代码生成，跑得动 1kHz 级；通用约束（力矩、摩擦锥）友好。
+- **Crocoddyl** —— LAAS/Inria 的 DDP/FDDP 库，构建在刚体动力学库 **Pinocchio** 之上，腿足 + 操作的参考实现，已在 Solo、Talos、Tiago 真机上实时运行；输出力矩前馈 + 每节点反馈增益 $K_k$，本身就是 DDP 引擎跑的 MPC。
+- **OCS2** —— ETH 的 switched-systems 最优控制工具箱，擅长带切换/接触的腿足全身 MPC。
+- **ALTRO** —— 增广拉格朗日 + iLQR，**专门补 DDP 系约束处理弱**的短板，能干净处理一般不等式约束。
+
+**回到 Lesson 0/5 的伏笔——分离原理彻底失效：**
+
+> 非线性系统**没有一般的分离原理 (separation principle)**。所以你不能像线性 LQG 那样"独立设计估计器和控制器再拼"——非线性下估计误差和控制会非线性地耦合。前沿做法是把估计也变成滚动优化——**MHE（移动时域估计, Moving Horizon Estimation）**：它在过去 $N$ 步的测量窗口上解一个带约束的优化，反推最可能的状态轨迹。MHE 和 NMPC 是**对偶**的（一个向过去看、估状态，一个向未来看、规划控制，都是带约束的滚动优化，常共用同一套求解器和动力学模型）。**MHE + NMPC** 把估计和控制的交互显式处理，这是你双臂这类"约束 + 非线性 + 不完全量测"系统的理论归宿。
+
+**更远的前沿（文章结尾点到，也是你方向的延伸）：**
+- **学习动力学 (learning dynamics)**：当解析模型太难（柔性、接触、软体、谐波减速器回差），用神经网络从数据拟合 $f$，把网络的雅可比喂给 SQP/多重打靶——这是 model-based RL 的标准做法，也越来越多用于工业 MPC。
+- **基于采样的 MPC（MPPI, Model Predictive Path Integral）**：对太非线性/非光滑（接触、混合动力学）、不适合梯度法的系统，**采样上千条随机控制序列，GPU 并行仿真，按代价指数加权**——无梯度、无 QP、纯蛮力，用于激进自动驾驶和部分腿足控制。
+- **强化学习 (RL)**：作为近似的随机最优控制。值得知道一个**正在发生的范式更替**：2025–2026 驱动 Unitree H1、Tesla Optimus、Figure 02、电动 Atlas 的，很多不再是 DDP/MPC，而是**仿真里 RL 训练 + 域随机化零样本部署**的神经网络策略。原因：RL **自行发现接触时机**（不用预设接触序列）、**在模型差距上训练**而更鲁棒、感知端到端融合自然、运行时只是一次前向传播（0.1–0.5 ms，延迟确定）。但 DDP/MPC 仍胜在**接触模式已知且简单、要求精确约束满足、环境结构化、需要可解释失效模式**的场景；最好的结果往往**两者结合**——RL 决"做什么"（接触/步态策略），MPC 带约束保证管"怎么做"（关节限制下算力矩），这大致是 Boston Dynamics 对 Spot 描述的方案。这些是"另一期播客"的故事，但你应该知道它们是 NMPC 这条线的自然延伸。
+
+---
+
+## NMPC 在九大问题上的定位（集大成）
+
+| 问题 | 非线性 MPC |
+|---|---|
+| 6 非线性 | **核心优势**，直接处理 $f(x,u)$ ✅✅ |
+| 3 约束 | 非线性约束（摩擦锥、自碰撞）直接进优化（SQP/多重打靶）✅ |
+| 2 惯性 | 非线性预测 + 预瞄 ✅ |
+| 1 量测 | 配 MHE（同框架、对偶）✅ |
+| 8 计算 | **最大代价**：每步多次 QP+线搜索，靠 RTI/acados ⚠️⚠️ |
+| 7 稳定性 | 需终端代价/终端集保证（Mayne 2000）⚠️ |
+
+**它同时处理的问题最多，代价是计算最重**——这正是 Lesson 0 那句"演化方向是同时处理更多问题、用计算来付账"的终极体现。
+
+**方法全景（横向对比）：**
+
+| 方法 | 每步 QP/NLP 数 | 动力学满足 | 约束处理 | 典型用途 |
+|---|---|---|---|---|
+| **LTV-MPC**（单次线性化） | 1 QP | 误差随时域增长 | 对 $U$ 的线性约束 | 慢过程、温和非线性 |
+| **SQP**（收敛） | 2–10 QP | 容差内精确 | 每 QP 内线性约束 | 中速中等非线性 |
+| **RTI**（每步 1 次 SQP 迭代） | 1 QP | 随时间改善 | 同 SQP | 自动驾驶、无人机、快速嵌入式 NMPC |
+| **多重打靶** | 1 NLP（SQP/IP） | 收敛时精确 | 完整路径/终端约束 | 化工、火箭着陆、腿足 |
+| **DDP / iLQR** | 0 QP（Riccati 扫描） | 收敛时精确 | 原生弱；靠增广拉格朗日/box-DDP | 轨迹优化、机器人运动规划 |
+
+---
+
+## 学习建议 + 把 Lesson 4 LQR 改成 iLQR 的实操路线
+
+这一课没有交互仿真器（它是前沿综述），重在**读 + 推 + 动手改代码**。建议三步走：
+
+**第一步：纸上把"后向扫描 = 时变 LQR"推一遍。** 精读 [nonlinear_mpc-zh.html](../nonlinear_mpc-zh.html)，对照模块 2 的 Riccati 框，把它和你 Lesson 4 的离散 LQR 增益公式逐行对齐——你会发现 $K_i$ 那两行*就是*你已经会的 LQR，只是 $A,B$ 带了下标、多了个值梯度 $v_i$ 携带前馈 $k_i$。把"DDP 是 Riccati 的非线性循环版"这句话真正变成你手上的推导。
+
+**第二步：把 Lesson 4 的 LQR 代码亲手改成 iLQR 雏形。** 这是吃透它最快的方式。具体改造清单：
+1. 写一个 `rollout(x0, U)`：把控制序列 $\{\bar u_k\}$ 通过你的 $f$（先用一个简单非线性 plant，比如单摆 $\ddot\theta=-\tfrac gl\sin\theta+u$）RK4 推出 $\{\bar x_k\}$。
+2. 写 `linearize`：在每个 $(\bar x_k,\bar u_k)$ 用有限差分或自动微分求 $A_k=\partial f/\partial x$、$B_k=\partial f/\partial u$，并二次化代价得 $Q_k,R_k,q_k,r_k$。
+3. 把 Lesson 4 的**单次 Riccati**改成**沿轨迹从 $N-1$ 到 $0$ 的后向扫描**，每步用上面框里的四个式子，输出 $\{K_k\}$ 和 $\{k_k\}$。
+4. 写前向 rollout + Armijo 线搜索（$\alpha=1,\tfrac12,\dots$ 选第一个让总代价下降的）。
+5. 外面套 `while ‖k‖>ε` 迭代。
+跑通后画"代价随迭代下降"曲线，你就有了一个能优化单摆 swing-up 的 iLQR——这正是 Lesson 4 Riccati 的循环版。
+
+**第三步：读一个真实库感受工程。** 按你双臂方向的优先级：先 **Crocoddyl**（DDP/FDDP，配 Pinocchio，腿足 + 操作参考实现，看它怎么把接触序列建成一串 OCP），再 **acados**（NMPC/RTI，看它的 preparation/feedback 拆分和多重打靶稀疏求解），需要强约束时看 **ALTRO/OCS2**。这些是你做双臂 MPC 会直接用到的。
+
+---
+
+**Lesson 8 完，主线（PID → LQR → QP-MPC → 非线性 MPC）走完了！** 🎉
+
+你现在拥有一条完整的认知链：从"试凑三个增益"到"为非线性约束系统在线求解滚动优化"，并且每一步都知道它在九大问题里解决了什么、代价是什么、分离原理还成不成立。**这正好落在你人形双臂控制的方法论核心上**：上层 whole-body NMPC（acados/Crocoddyl）给预瞄参考，下层 WBC-QP 高频跟踪，估计端配 MHE，接触端走 contact-implicit 或预设序列，前沿处和 RL 互补。
+
+剩下的是 **Lesson 9：高级专题（按需选学）**，都是主线之外、但对你方向很有价值的支线：
+- **ADRC 自抗扰**（项目有完整中文版）— 不靠精确模型的强抗扰，PMSM/机器人关节实用；
+- **H∞ 鲁棒控制** — 为最坏情况模型设计；
+- **增益调度** — 非线性的工程化捷径；
+- **Youla 参数化** — "一个旋钮统一所有控制器"的元理论；
+- **数字控制与采样**、**传感器带宽极限**、**CARE vs DARE** 等工程细节。
+
+你想怎么走？可以：
+1. **挑 Lesson 9 里你最感兴趣的专题**讲（比如 ADRC、或鲁棒控制）；
+2. 让我做一个**面向"人形双臂控制"的总复习 + 推荐落地技术栈**（把 8 课串成你能直接用的方法论地图）；
+3. 回头**深挖某一课**你还没透的点（比如把上面的 iLQR 实操真的写成可跑的 Python）。
+
+你定。
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>

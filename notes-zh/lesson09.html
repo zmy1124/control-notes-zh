@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lesson 9：高级专题——主线之外、对双臂有用的支线</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="../index.html">&larr; 返回首页</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# Lesson 9：高级专题——主线之外、对双臂有用的支线
+
+📂 本课页面（均有中文版 `-zh.html` / `.zh.html`）
+- 🧬 [adrc_active_disturbance_rejection.zh.html](../adrc_active_disturbance_rejection.zh.html)（**中文**）+ 交互器 [adrc_explorer-zh.html](../adrc_explorer-zh.html)
+- ∞ [h_infinity_robust_control-zh.html](../h_infinity_robust_control-zh.html)
+- 📅 [gain_scheduling-zh.html](../gain_scheduling-zh.html)
+- 🧩 [youla_parameterization-zh.html](../youla_parameterization-zh.html)
+- ⏱️ [digital_control_sampling-zh.html](../digital_control_sampling-zh.html)
+- 📡 [sensor_bandwidth_limit-zh.html](../sensor_bandwidth_limit-zh.html) + 交互器 [sensor_bandwidth_explorer-zh.html](../sensor_bandwidth_explorer-zh.html)
+
+主线讲完了，这一课是"专家工具箱"。我按**对你双臂方向的价值**排序，每个专题讲透核心思想 + 公式骨架 + 何时该用 + 双臂关联。每个专题我都把对应文档里那块"硬核"搬过来，让你不用切来切去也能拿到能落地的细节。
+
+---
+
+## 9.1 ADRC 自抗扰控制——不靠精确模型的强抗扰（最实用）
+
+打开 [ADRC 中文文档](../adrc_active_disturbance_rejection.zh.html) 和交互器 [adrc_explorer-zh.html](../adrc_explorer-zh.html)。这是韩京清的思想，**机器人关节、PMSM 伺服里极实用**。
+
+**核心思想（激进而优雅）**：别去精确建模对象，而是把**一切你不知道的东西**——未建模动态、非线性、外部扰动、参数变化——**全部打包成一个"总扰动 (total disturbance)" $f(t)$**，然后：
+
+1. 用**扩张状态观测器 (ESO, Extended State Observer)** 把 $f(t)$ 当成一个**额外的状态实时估计出来** $\hat f$；
+2. 在控制里**直接减掉它** $u = \frac{u_0 - \hat f}{b_0}$；
+3. 减掉之后，剩下的对象近似变成一个**纯积分链 (integrator chain)**（$\ddot y \approx u_0$），trivial 可控，用最简单的 PD 就行。
+
+### ESO 的状态空间（一阶情形，最能看清骨架）
+
+考虑一阶对象 $\dot y = f(y,t) + b_0 u$。令 $x_1=y$，**把总扰动当成第二个状态** $x_2=f$。因为 $f$ 可微，记 $h=\dot f$，系统增广成：
+
+$$\dot x_1 = x_2 + b_0 u,\qquad \dot x_2 = h,\qquad y = x_1$$
+
+这就是个带未知输入 $h$ 的二阶线性系统。对它写龙伯格观测器 (Luenberger observer)：
+
+$$\dot{\hat x}_1 = \hat x_2 + b_0 u + l_1(y-\hat x_1),\qquad \dot{\hat x}_2 = l_2(y-\hat x_1)$$
+
+注意第二行：$\hat x_2$ 就是 $\hat f$，它**完全靠输出误差 $(y-\hat x_1)$ 驱动**，根本不需要知道 $f$ 的结构。这就是 ESO——"扩张"指的就是多扩了"总扰动"这一个状态。
+
+### b₀ / ω_c / ω_o 三旋钮整定（带宽参数化）
+
+韩的第二个杀手锏：不解黎卡提、不试凑，把全部增益用**单一带宽参数**参数化。令误差动态特征多项式等于 $(s+\omega_o)^2$，匹配系数立刻得到
+
+$$l_1 = 2\omega_o,\qquad l_2 = \omega_o^2$$
+
+对 $n$ 阶对象的 $n{+}1$ 阶 ESO，增益就是 $(s+\omega_o)^{n+1}$ 的二项式展开：$l_i = \binom{n+1}{i}\omega_o^i$。控制律侧同理，把闭环极点全配到 $s=-\omega_c$，得 $k_i = \binom{n}{i-1}\omega_c^{\,n-i+1}$（$n=2$ 时 $k_1=\omega_c^2,\ k_2=2\omega_c$）。于是整个控制器只剩**三个有物理含义的旋钮**：
+
+- $b_0$：输入增益估计（**只要准到两倍以内**就行，ESO 能吸收中等误差）；
+- $\omega_c$：控制器带宽（多快，执行器允许范围内尽量快）；
+- $\omega_o$：观测器带宽（ESO 多快，典型 $\omega_o\approx 3\text{–}10\,\omega_c$）。
+
+> 经验上限：$\omega_o \le \tfrac15\omega_{\text{sample}}$ 且 $\omega_o \le \tfrac13\omega_{\text{actuator}}$——观测器再快也快不过采样和执行器（文档 §8.2）。
+
+### 积分链化简：为什么"世界上最难的对象变最简单"
+
+有了 $\hat f$，令真实对象等于期望积分链动态 $f + b_0 u = u_0$，解出物理控制 $u=(u_0-\hat f)/b_0$。代回去：
+
+$$\dot y = f + b_0\cdot\frac{u_0-\hat f}{b_0} = u_0 + (f-\hat f)\approx u_0$$
+
+只要 $\hat f\approx f$，复杂非线性对象就被"碾平"成一条纯积分链，对它做最简单的 PD（$u_0=k_p(r-\hat x_1)-k_d\hat x_2$）即可。**这不是反馈线性化 (feedback linearization)**——反馈线性化要你解析地写出 $f$，ADRC 在不知道 $f$ 结构的前提下估计它。
+
+### PID 是 ADRC 的极限特例
+
+把二阶 ADRC 取 $\omega_o\to\infty$（无穷快观测器）展开控制律，会涌现出标准 PID：$u\approx \tfrac1{b_0}[k_p(r-y)-k_d\dot y + k_p\omega_o\int(r-y)\,dt]+\cdots$。换句话说：**ADRC 就是 PID，只是用一个有限带宽观测器替换了那个粗糙的数值微分与无保护的积分累加器**。这也解释了 PID 为什么好用（它是 ADRC 的隐式近似）、又为什么有微分冲击/积分饱和那些毛病（缺了观测器）。ADRC 里没有显式积分器——恒定扰动让 $\hat f$ 自然增长去抵消，**天然无积分饱和、无微分冲击**。
+
+### 20 行 C 的二阶 ADRC
+
+对二阶对象 $\ddot y = f + b_0 u$，状态 $x_1=y,\,x_2=\dot y,\,x_3=f$，增益来自 $(s+\omega_o)^3$ 展开：
+
+```c
+// 每个时间步 k （h 为采样周期）：
+e  = y_measured - z1;                 // 输出误差
+z1 = z1 + h*(z2 + b0*u + 3*wo*e);
+z2 = z2 + h*(z3 + 3*wo*wo*e);
+z3 = z3 + h*(3*wo*wo*wo*e);           // ← f 的估计，只靠误差更新！
+u0 = wc*wc*(r - z1) - 2*wc*z2;        // 对估计状态做 PD
+u  = (u0 - z3) / b0;                  // 抵消估计出的扰动
+```
+
+ESO 只靠输出 $y$ 运行，重建出 $\hat y,\dot{\hat y},\hat f$ 三个量，抵消扰动后对剩下的积分链施加 PD。就这么二十行。
+
+> **和你学过的东西的联系**：ESO 就是 Lesson 5 观测器的"增广扰动状态"版本（Lesson 0 问题 5 提过把扰动建成增广状态）。带宽参数化的极点配置（$l_i$ 取二项式系数）就是同一套极点配置技术用在增广系统上。
+
+> **双臂关联**：一条臂对另一条的耦合力、关节摩擦、负载变化，对单关节而言都是"总扰动"。刚体方程 $M(q)\ddot q + C(q,\dot q)\dot q + g(q) + \tau_f + \tau_{\text{contact}} = \tau$ 里，你只控一个关节时左边几乎一切都是"别人的问题"，全可塞进 $f$。ADRC 让你**不必精确辨识耦合动力学**就能强解耦、强抗扰。**但有个诚实的提醒**（文档 §6.5）：现代 sim-to-real 学习型运动里，策略是和那层简单 PD（$\tau=K_p(q_{\text{des}}-q)-K_d\dot q$）**一起训练**的，PD 环是策略学会利用的对象的一部分；直接拿 ADRC 换掉 PD 会改变策略所见的闭环执行器，且接触不是平滑扰动、ESO 还要携带状态——所以 ADRC 在机械臂跟踪/移动机器人/四旋翼这类"经典伺服活"里最闪光，但**不自动属于人形每个关节**。adrc_explorer-zh 里可对比 ADRC vs PID 在**参数突变**和**扰动注入**下的鲁棒性，亲眼看 ESO 的优势。
+
+> **局限**（文档 §8）：ADRC **不处理约束**（执行器饱和时抵消项发不出去，需把饱和后的 $u$ 喂回 ESO 做抗饱和）；在任何形式意义上**不最优**、无稳定裕度证书——安全关键认证场合是它的采用障碍。
+
+---
+
+## 9.2 H∞ 鲁棒控制——为最坏情况的模型设计
+
+打开 [h_infinity_robust_control-zh.html](../h_infinity_robust_control-zh.html)。对应 Lesson 0 问题 4（模型不确定性）。
+
+LQR 为**标称模型 (nominal plant)** 优化（假设模型对，最小化二次型代价的"平均/RMS 能量"）。H∞ 反过来：**为不确定集 (uncertainty set) $\mathcal G$ 里最坏的那个对象设计**，最小化"从扰动到误差"的最坏情况增益——即频率响应的峰值，也就是 $\infty$ 范数 $\|\cdot\|_\infty$（对 MIMO 是最大奇异值 $\bar\sigma$ 的跨频峰值）。一句话对比：**LQR 把不确定性平均掉（H₂），H∞ 为最坏情况备战（H∞）**。
+
+### 怎么描述"你不知道的东西"
+
+- **加性不确定性 (additive)** $G=G_0+\Delta W_a$：用于不随增益缩放的不确定（多出的振动模态、传感器谐振、未建模柔体）；
+- **乘性不确定性 (multiplicative)** $G=G_0(1+\Delta W_m)$：用于参数变动（电阻变、增益漂移、极/零点迁移），结构对、数值不准；
+- **互质因子不确定性 (coprime factor)** $G=(M+\Delta_M)^{-1}(N+\Delta_N)$：最一般，极零点可独立移动，是间隙度量 (gap metric) 和 `ncfsyn` 的框架。
+
+其中 $\|\Delta\|_\infty\le 1$，权重 $W(s)$ 编码"每个频率你有多不确定"——这正是工程判断进入的地方。
+
+### 混合灵敏度 (mixed-sensitivity)：同时塑造三个传递函数
+
+核心公式——找 $K$ 使如下堆叠传递函数的每一行在每个频率上都 $<1$：
+
+$$\left\|\begin{bmatrix} W_1(s)\,S(s) \\ W_2(s)\,KS(s) \\ W_3(s)\,T(s)\end{bmatrix}\right\|_\infty < 1$$
+
+- **$S=\dfrac{1}{1+GK}$（灵敏度）**：决定性能/抗扰（Lesson 2 水床那个 $S$），用 $W_1$ 压低频。$\|W_1 S\|_\infty<1 \Rightarrow |S|<1/|W_1|$；
+- **$T=\dfrac{GK}{1+GK}=1-S$（补灵敏度）**：决定鲁棒性/抗噪，用 $W_3$ 压高频。小增益定理给出鲁棒稳定条件 $|T(j\omega)|<1/|W_m(j\omega)|$；
+- **$KS=\dfrac{K}{1+GK}$（控制灵敏度）**：决定控制能耗，用 $W_2$ 限。
+
+### 怎么选权重（把工程话翻译成传递函数）
+
+设计 H∞ 的艺术全在选权重。典型套路：
+
+- **性能 $W_1$**（"稳态误差 <0.1%，100 rad/s 以上不关心跟踪"）：类积分器形状 $W_1=\dfrac{s/M_s+\omega_B}{s+\omega_B A}$，$A=10^{-3}$（直流增益 1000）、$M_s=2$（限灵敏度峰值，防水床过冲）、$\omega_B$ 为带宽；
+- **控制 $W_2$**（"执行器 10 N·m 饱和，500 rad/s 以上别放大"）：$W_2=\dfrac{s+\omega_c/M_u}{\varepsilon s+\omega_c}$；
+- **鲁棒 $W_3$**（"300 rad/s 以上未建模动态显著"）：高频取大（$r_\infty=10\Rightarrow 1/|W_3|\to0.1$，迫使 $|T|<0.1$、20 dB 滚降）。
+
+广义对象拼起来后，从 $w$ 到 $z$ 的闭环就是下线性分式变换 (LFT) $T_{zw}=\mathcal F_\ell(P,K)$，目标 $\min_K\|\mathcal F_\ell(P,K)\|_\infty$。
+
+### DGKF 两-黎卡提解
+
+Doyle–Glover–Khargonekar–Francis (1989) 证明："找 $K$ 使 $\|T_{zw}\|_\infty<\gamma$"可归结为检验**两个代数黎卡提方程**——这就是 MATLAB `hinfsyn` 在算的东西：
+
+$$A^T X_\infty + X_\infty A + C_1^T C_1 + X_\infty(\gamma^{-2}B_1B_1^T - B_2B_2^T)X_\infty = 0$$
+$$A Y_\infty + Y_\infty A^T + B_1B_1^T + Y_\infty(\gamma^{-2}C_1^T C_1 - C_2^T C_2)Y_\infty = 0$$
+
+它们像带 $\gamma^{-2}$ 耦合项的 CARE：$\gamma\to\infty$ 时解耦，退回 LQG 的两个独立黎卡提——**H∞ 就是带最坏情况增益约束的 LQG**。控制器是基于观测器的（$F_\infty=-B_2^TX_\infty$ 状态反馈、$L_\infty=-Y_\infty C_2^T$ 输出注入、$Z_\infty=(I-\gamma^{-2}Y_\infty X_\infty)^{-1}$ 耦合）。外面套一个**二分 (bisection)**：对 $\gamma$ 不断折半求解，直到某个黎卡提奇异，得到最优 $\gamma$。
+
+### 代价：阶次高，需降阶
+
+广义对象阶次 = 对象阶 + 各权重阶（一个 4 阶对象 + 三个 2 阶权重 → 10 阶 $P$），H∞ 控制器**继承全部阶次**。补救是**平衡截断 (balanced truncation)**：按汉克尔奇异值 $\sigma_i$ 截掉贡献小的状态，误差有紧界 $\|K-K_r\|_\infty\le 2\sum_{i=r+1}^n\sigma_i$。例如 $\{4.2,1.8,0.31,0.07,0.002,\dots\}$ 保留 4 阶，误差界 $2\times0.072=0.14$，基本无感。或用 `hinfstruct` 直接定阶综合。
+
+> **从 Youla 看为什么 H∞ 能行**：每个镇定控制器都落在由 $Q$ 参数化的凸集里，闭环对 $Q$ 仿射，所以 $\min_Q\|T_0+T_1QT_2\|_\infty$ 是**凸**的——DGKF 不过是用黎卡提精确求解这个凸问题。没有 Youla，H∞ 是非凸乱麻。
+
+> **双臂关联**：变负载、柔性关节、未建模高频模态都是不确定性。H∞ 给你**可证明的鲁棒裕度**（配 μ 分析可满足 DO-178C / ISO 26262 认证），在安全关键的人机协作里有价值。但它假设线性、且刻意保守，工业里常把它当**设计工具**：H∞ 设计 → 平衡截断降阶 → 拿低阶 PID 去匹配其频响（航空飞控的标准流程）。**有硬性输入/状态约束时用 MPC，不要用 H∞**。
+
+---
+
+## 9.3 增益调度 (Gain Scheduling)——非线性的工程捷径
+
+打开 [gain_scheduling-zh.html](../gain_scheduling-zh.html)。对应 Lesson 0 问题 6。
+
+**最朴素也最常用的非线性应对**：在多个工作点 (operating point) 各设计一个线性控制器，根据一个可测的**调度变量 (scheduling variable) $\rho$** 在它们之间**插值 (interpolation)**。三步走：
+
+1. **选调度变量**：必须可实时测量，且能抓住非线性主因。飞机用动压 $\bar q=\tfrac12\rho_{\text{air}}V^2$ + 马赫数；机械臂用关节角 $q$（因 $M(q),g(q)$ 随构型剧变）；pH 用 pH 本身（滴定曲线斜率）。
+2. **网格点设计**：在每个 $\rho_i$ 线性化得 $A_i=\partial f/\partial x|_{\rho_i},\,B_i=\partial f/\partial u|_{\rho_i}$，用任意方法（LQR/极点配置/H∞/PID）设计 $K_i$。
+3. **插值**：运行时 $K(\rho)=\sum_i w_i(\rho)K_i$（相邻点分段线性或高斯径向基）。
+
+> 真实产品的样子（文档 §2.4）：F-16 飞控在 **50 多个网格点**上按动压/马赫调度；汽车 ECU 是一张 16×16 的（转速, 进气压）PID 增益表，在测功机上逐点标定；pH 中和的过程增益在滴定曲线上变化 **100–1000 倍**，是调度变量=被控变量本身的极端情形。
+
+### 何时有效：缓慢变化 / 时间尺度分离
+
+LTI 假设是一切线性设计的根基。只有当调度变量相对闭环带宽**变化够慢**（准静态），冻结参数分析 (frozen-parameter analysis) 才成立：
+
+$$\dot\rho \ll \omega_c\,\Delta\rho$$
+
+飞机高度数十秒变、回路带宽约 5 rad/s——有效；导弹急俯冲两秒内动压变 4 倍——失效。
+
+### 何时失效：两个被充分理解的陷阱
+
+- **快速变化**：两个各自稳定的 $A_1,A_2$ **切换够快就可能整体失稳**（switched systems 问题）——这正是增益调度**理论上无稳定性保证**的硬伤。
+- **隐藏耦合 (hidden coupling)**：对 $\dot x=f(x,u)$ 线性化时，真实系统还含调度动态 $\dot\rho=g(x,\rho)$ 引入的非对角块 $A_{x\rho},A_{\rho x}$，标准设计把它们忽略了。即便 $\rho$ 缓变，这些隐藏反馈路径显著时闭环也会振荡/失稳。**推论：不能只对增益插值**——动态控制器的状态 $x_c$ 只在产生它的那个控制器里才有意义，正确做法是对全部四个矩阵 $A_c(\rho),B_c(\rho),C_c(\rho),D_c(\rho)$ 插值（静态状态反馈 $u=-K(\rho)x$ 没有这个麻烦，这也是它成为最常见形式的原因）。
+
+### 理论升级 = LPV（线性变参数 Linear Parameter-Varying）
+
+把调度变量显式写进模型 $\dot x=A(\rho)x+B(\rho)u$（$A(\rho)$ 等为 $\rho$ 的仿射函数），从一开始就把控制器设计成 $\rho$ 的光滑函数。Apkarian–Gahinet (1995) 证明：在仿射依赖 + $\dot\rho$ 有界的温和条件下，综合问题归结为一组**线性矩阵不等式 (LMI)**，凸、可高效求解，得到**全程二次稳定 + $H_\infty$ 性能保证**的调度控制器。它天然处理隐藏耦合，并把"缓变"从含糊变成定量的速率界 $|\dot\rho|\le\nu$。
+
+> **无扰切换 (bumpless transfer)**：切换瞬间若新旧控制器输出不一致，对象会看到一个阶跃。标准做法是让非活动控制器持续运行并**强制其输出跟踪活动控制器**（积分器状态被重置/调理，跟踪增益取主导极点 5–10 倍），切换时无跳变。
+
+> **和 MPC 的对比（文档点出的好洞见）**：增益调度是**无记忆的**（只看当前 $\rho$ 查表，不向前看），MPC 是**预测的**（解有限时域优化、向前规划）。二者可结合成 **LPV-MPC / 调度 MPC**（把 $A(\rho),B(\rho)$ 喂进 MPC 预测）。机器人里：重力补偿 $g(q)$ 本质就是一种增益调度/前馈；computed-torque 是它的"精确模型"极限版。务实现实是：**落地的增益调度产品远多于 NMPC**。
+
+---
+
+## 9.4 Youla 参数化——"一个旋钮统一所有控制器"
+
+打开 [youla_parameterization-zh.html](../youla_parameterization-zh.html)。这是**元理论**（理论之上的理论），把控制设计从"艺术"变成"工程"。
+
+**核心结论（惊人）**：
+
+> 对一个给定对象，**所有能稳定它的控制器**，都可以由一个**任意选取的稳定传递函数 $Q(s)$** 参数化生成。稳定控制器的集合 = $\{$ 所有稳定的 $Q$ $\}$，一一对应。**稳定性从"要强制满足的约束"变成了"表示形式自带的属性"。**
+
+### IMC 热身（稳定对象的特例）
+
+先建直觉。若对象 $G$ 稳定，内模控制 (IMC, Internal Model Control) 把模型 $\tilde G$ 并联进反馈，反馈通路只携带扰动 $y-\hat y$，参考走纯前馈：$y=GQ\,r+(1-GQ)d$。设计旋钮无比简单——把 $G=G_+G_-$ 因式分解（$G_+$ 含 RHP 零点/时延不可逆，$G_-$ 最小相位可逆），取 $Q=G_-^{-1}F$（$F$ 是你自选的低通），闭环就是 $T=G_+F$：**选你想要的闭环响应，控制器自动确定，无需迭代、无需查稳定裕度**。问题是 $G$ 不稳定时并联模型会发散——这正是 Youla 登场处。
+
+### 互质分解 (coprime factorization) + 参数化公式
+
+把可能不稳定的 $G$ 写成两个稳定传递函数之比 $G=N/M$（"互质"= 在 RHP 不共享公共零点）。标准技巧：取够高阶的稳定多项式 $d(s)$，令 $N=b/d,\,M=a/d$（$G=b/a$）。例 $G=\tfrac1{s-1}$，取 $d=s+1$ 得 $N=\tfrac1{s+1},\,M=\tfrac{s-1}{s+1}$，两者皆稳定，不稳定极点被装进 $M$。再取**任意一个**镇定控制器作锚点 $K_0=U_0/V_0$，则**每个**镇定 $G$ 的控制器都是
+
+$$K(s) = \frac{U_0(s) + M(s)\,Q(s)}{V_0(s) - N(s)\,Q(s)},\qquad Q(s)\ \text{任意稳定正则}$$
+
+对上例锚点 $K_0=3$ 试不同 $Q$：$Q=0$ 给纯增益 3；$Q=1$ 给 PI 控制器 $4+2/s$；$Q=-2$ 给超前-滞后 $\tfrac{s+5}{s+3}$。**整个 PID 家族就是低阶 $Q$ 在 $Q$ 空间里的点**，每个都不用检查就镇定 $G$。
+
+### 闭环对 $Q$ 仿射 ⇒ 凸
+
+任意闭环映射都是 $Q$ 的**仿射 (affine)** 函数：
+
+$$T(s) = T_0(s) + T_1(s)\,Q(s)\,T_2(s)$$
+
+其中 $T_0,T_1,T_2$ 固定（只依赖 $G,K_0$）。仿射的妙处：目标对 $T$ 凸 ⇒ 对 $Q$ 凸 ⇒ 能求**全局最优**，无局部极小。于是：
+
+- **PID、LQR/LQG、H∞、MPC 全是同一个凸集里的点**，只是用不同目标函数 + 对 $Q$ 不同结构约束从里面挑 $Q$（LQR 选 $Q$ 最小化 H₂；H∞ 最小化 H∞ 范数；MPC 每步隐式选一个时变 $Q$）。
+- 链条：**Youla/Kučera (1975–76) → Zames (1981) → DGKF (1989) → 此后每个鲁棒控制器**。
+- 代价是阶次：$\text{order}(K)=\text{order}(Q)+\text{order}(G)$，高阶 $Q$ 给高阶 $K$，需降阶（同 H∞）。
+
+> **为什么值得知道**：它给出"控制设计的全貌"——你这辈子设计的每个稳定控制器都在这张图里。它还赋予三项实用超能力：**无扰切换**（在 $Q$ 空间线性插值 $Q_\alpha=(1-\alpha)Q_1+\alpha Q_2$，每个中间点都稳）、**在线自适应**（只要约束 $Q$ 稳定，更新 $Q$ 就保持镇定）、**反推理解**（把已有控制器反算出它的 $Q$，看它到底在优化什么）。对研究者是重要统一视角，虽然工程里很少直接用 $Q$ 设计。
+
+---
+
+## 9.5 工程细节两件套（短，但会救命）
+
+这两个是"学院派常跳过、实战会要命"的细节。
+
+### ① 数字控制与采样 [digital_control_sampling-zh.html](../digital_control_sampling-zh.html)（Lesson 4 CARE/DARE 的"为什么"）
+
+- **采样即丢信息 + 混叠 (aliasing) / 奈奎斯特 (Nyquist)**：采样率必须 $f_s>2f_{\max}$，否则高频折回成低频假信号（9 Hz 以 10 Hz 采样会假扮成 1 Hz）。采样器**之前**要放抗混叠模拟低通（截止设在 $f_s/4\sim f_s/3$），工程经验是 $f_s\ge 20\times$ 期望带宽。
+- **零阶保持 (ZOH, Zero-Order Hold)**：把 $u[k]$ 保持到下一拍，传递函数 $G_{\text{ZOH}}(s)=\tfrac{1-e^{-sT_s}}{s}$，引入**半拍延迟**——相位滞后 $-\omega T_s/2$，在奈奎斯特处吃掉 $90°$。这就是"光采两倍带宽不够"的原因：5 倍带宽采样 ZOH 吃 36° 相位裕度。
+- **$s\to z$ 映射 $z=e^{sT_s}$**：LHP→单位圆内（稳定）、虚轴→单位圆、RHP→圆外。连续极点 $s=-100$ 映到离散 $z=e^{-100T_s}\approx0.9$（**不是 0！**）——这就是为什么不能拿连续增益直接用。
+- **离散化方法四选一**：
+  - 前向欧拉 $s\approx\tfrac{z-1}{T_s}$——**可能把稳定极点变不稳定，控制里禁用**；
+  - 后向欧拉 $s\approx\tfrac{z-1}{zT_s}$——无条件稳定但失真大；
+  - **Tustin（双线性）$s\approx\tfrac{2}{T_s}\tfrac{z-1}{z+1}$——主力**，LHP 精确映到单位圆内、二阶精度，唯一毛病是频率扭曲 $\omega_d=\tfrac2{T_s}\tan(\tfrac{\omega T_s}{2})$（关心某频率就**预扭曲 (prewarping)**），**离散化控制器首选**；
+  - ZOH 等效（$A_d=e^{AT_s},\,B_d=\int_0^{T_s}e^{A\tau}B\,d\tau$）在采样时刻精确，**离散化对象模型首选**。
+- **$w'$ 变换**：$w'=\tfrac2{T_s}\tfrac{z-1}{z+1}$（反过来的 Tustin），把 z 平面映回类 s 平面，让你用熟悉的连续 Bode/根轨迹设计离散控制器（低频 $w'\approx s$），再 Tustin 变回去。揭示"连续与离散设计是同一个问题，差一个双线性变换"。
+
+> 实现就是差分方程 $u[k]=\sum b_i e[k-i]-\sum a_j u[k-j]$，每拍几次乘累加，微秒级。$T_s$ 极小（几十 kHz / 定点）时系数挤在 1 和 0 附近丢精度，改用 $\delta$ 算子。
+
+> 双臂：1 kHz 控制 + 上百 Hz 柔性模态，采样不富裕，离散化必须认真。`servo_qp_mpc` 里的 MPC 就是按 1 ms ZOH 离散化得到 $(A_d,B_d)$，终端代价再依赖 DARE。
+
+### ② 传感器带宽极限 [sensor_bandwidth_limit-zh.html](../sensor_bandwidth_limit-zh.html) + 交互器 [sensor_bandwidth_explorer-zh.html](../sensor_bandwidth_explorer-zh.html)
+
+- 核心警句：**"测不到的，你就控不了。"** 把传感器动态 $H(s)$ 老实写进框图（不是默认 $H=1$），控制器看到的是测量误差 $e_m=r-Hy$。推导出真实误差所见的**等效前向通路**：
+
+$$\boxed{G_{\text{eq}}(s) = \frac{GC}{1 + GC\,(H(s)-1)}}$$
+
+- $H=1$ 时 $G_{\text{eq}}=GC$（正常）；带限传感器 $H=\tfrac{\omega_s}{s+\omega_s}$ 时 $H-1=\tfrac{-s}{s+\omega_s}$ 是个高通，分母变成 $1-GC\cdot(\text{高通})$——**一个隐藏的正反馈环路**。高频处 $G_{\text{eq}}\approx\tfrac{K}{1-K}$，$K>1$ 就发散：控制器一推、传感器看不到、于是基于过时信息推得更猛而失稳。
+- **相位裕度是第一个牺牲品**：低通传感器贡献负相位 $\angle H=-\arctan(\omega/\omega_s)$，在 $\omega_s$ 处吃掉 45°、$2\omega_s$ 处吃掉 63°。所以传感器带宽给**穿越频率设了硬天花板**，要保 45° 裕度须 $\omega_c\le\omega_s/2$（还带延迟 $\tau$ 的话相位再扣 $\omega\tau$，天花板更低）。
+- **缓解手段**（文档 §7–10）：① 设计里如实建模 $H(s)$；② 级联里**分离传感**（内环快传感器、外环慢传感器）；③ 用观测器/卡尔曼**融合多传感器**（IMU 快但漂、相机准但慢），把有效带宽抬到模型保真度允许的 5–10 倍；④ 已知轨迹就**前馈**（CNC 用慢编码器实现微米跟踪）；⑤ 实在不行就**接受物理极限**（1 秒时间常数的热电偶，0.5 rad/s 就是对的控制）。⑥ 没有好模型时用 **DOB / ADRC** 把高频乱象在外环看到前抵消掉。
+
+> 双臂：力/力矩传感器、IMU、编码器的带宽，直接限制你力控环能做多快。sensor_bandwidth_explorer-zh 里调 $K_p$ 或降 $\omega_s$，看红线（真实带限传感器）发散而蓝线（理想 $H=1$）稳住——亲眼看见那个隐藏正反馈。
+
+> **③ CARE vs DARE** [care_vs_dare-zh.html](../care_vs_dare-zh.html)（Lesson 4 已讲，结论：**实战用 DARE**，因为控制器跑在采样数据上，$x_{k+1}=A_dx_k+B_du_k$ 来自对象的 ZOH 离散化）。
+
+---
+
+## Lesson 9 小结：什么时候伸手拿哪个
+
+| 你遇到的情况 | 拿这个 | 一句话理由 |
+|---|---|---|
+| 模型难建、但要强抗扰、想少调参 | **ADRC** | ESO 把一切未知估成 $f$ 并抵消，只剩 $b_0,\omega_c,\omega_o$ 三旋钮 |
+| 模型有界不确定、要可证明鲁棒裕度 | **H∞** | 混合灵敏度为最坏对象设计，DGKF 两-黎卡提求解 |
+| 频域指标天然给出（"X 以下 ±1%，Y 以上滚降"） | **H∞（混合灵敏度）** | 指标直接翻成权重 $W_1/W_2/W_3$ |
+| 非线性、但有缓慢可测的工作点变量 | **增益调度** | 各点设计 + 插值，落地最多 |
+| 非线性 + 要全程稳定性/性能保证 | **LPV（LMI）** | 把 $\rho$ 写进模型，凸综合给二次稳定证书 |
+| 切换控制器要无跳变 | **无扰切换 / Youla 插值** | $Q$ 空间线性插值，每个中间点都稳 |
+| 想理解控制设计全貌 / 反推已有控制器 | **Youla 参数化** | 所有镇定控制器 = 所有稳定 $Q$，闭环对 $Q$ 凸 |
+| 稳定对象、想直接塑造闭环响应 | **IMC** | 选 $F$ 即得 $T=G_+F$，控制器自动出 |
+| 要把任何设计落到数字硬件 | **数字控制（Tustin 离散控制器 / ZOH 离散对象 / DARE）** | $z=e^{sT_s}$，连续增益不能直接搬 |
+| 控制带宽上不去、查瓶颈 | **传感器带宽分析** | $G_{\text{eq}}$ 里的隐藏正反馈，$\omega_c\le\omega_s/2$ |
+| 带限传感器但要更高有效带宽 | **观测器 / 卡尔曼融合 / DOB** | 信不过传感器就信模型，把带宽抬 5–10 倍 |
+| 有硬性输入/状态约束 | **MPC（不要用 H∞）** | H∞ 管频域，约束归 MPC |
+
+---
+
+**至此整个项目的内容你都过了一遍**：主线 8 课（PID→NMPC）+ 高级专题 6 个。你现在有了从经典到前沿、从理论到工程细节的完整地图，并且每一块都挂在"九大核心问题"这张判断表上、并联系到了你的人形双臂方向。
+
+**下一步我强烈建议做这件事**：让我给你做一份 **"面向人形双臂控制的总复习 + 落地技术栈地图"**——把这 14 个主题重新组织成"**你做双臂研究/项目时，从底层力矩环到顶层 MPC，每一层该用什么、为什么、用哪个开源库**"的一张实战路线图。这会把零散的知识焊成你能直接动手的方法论。
+
+要我做这份**双臂控制总复习地图**吗？还是你想先深挖某个专题（比如 ADRC 的 ESO 推导、H∞ 的两-黎卡提手推、或 iLQR 的后向扫描）？
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>

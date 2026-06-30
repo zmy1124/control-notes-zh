@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lesson 2：经典控制工具箱</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="../index.html">&larr; 返回首页</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# Lesson 2：经典控制工具箱
+
+📂 本课页面
+- 🌀 [Root Locus Explorer 中文版](../root_locus_explorer-zh.html) —— 点击放极点零点，拖增益看闭环极点划出轨迹
+- 📉 [Lead/Lag Explorer 中文版](../lead_lag_explorer-zh.html) —— 调超前/滞后，看 Bode 图和相位裕度
+- 💧 [《水床效应 / Bode 积分》中文版](../bode_integral_waterbed-zh.html)
+- 🛡️ [《抗积分饱和 Anti-Windup》中文版](../anti_windup-zh.html)
+- 🧶 [《串级控制 Cascaded Control》中文版](../cascaded_control-zh.html) ← **和你的关节驱动器架构直接对应**
+- 📐 [《超前/滞后校正设计》中文版](../lead_lag_compensator_design-zh.html)
+
+这一课是 PID 和后面"现代控制/最优化"之间的桥。它的主题是：**经典控制不是靠拖滑块碰运气，而是有一整套系统化的图形与频域方法**。我分五块讲，每块都挂回 Lesson 1 和九大问题，并尽量把公式落到能上手算、上手验证的程度。
+
+读法建议：每一节先看正文里的"铁律/公式"，再打开对应的交互器照着做一遍——经典控制的直觉几乎都是"看图看出来的"，光读公式记不住。
+
+---
+
+## 2.1 根轨迹 (Root Locus)：把"拖增益看极点动"系统化
+
+打开 [Root Locus Explorer](../root_locus_explorer-zh.html)。
+
+Lesson 1.3 我们发现：调 $K_p$ 时闭环极点在 s 平面上移动。根轨迹就是把这件事**画出来并讲清规律**：
+
+> 给定开环传递函数 $L(s)=K\cdot\dfrac{N(s)}{D(s)}$，当增益 $K$ 从 0 扫到 $\infty$ 时，**闭环极点**（即 $1+L(s)=0$ 的根）在 s 平面上画出的曲线，就是根轨迹。
+
+### 2.1.1 几条铁律（在 Explorer 里逐条验证）
+
+闭环特征方程 $1+K\dfrac{N(s)}{D(s)}=0$ 可以拆成两个条件：**幅值条件** $K\,|N(s)|/|D(s)|=1$（用来定某点对应的 $K$）和**相角条件** $\angle N(s)-\angle D(s)=\pm180°(2k+1)$（用来判断某点在不在轨迹上）。从这两条出发，推出下面这些可以手画的规则（Evans, 1948）：
+
+1. **起点与终点**：$K=0$ 时闭环极点 = **开环极点**（×）；$K\to\infty$ 时奔向**开环零点**（○），多出来的 $n-m$ 条分支沿**渐近线 (asymptote)** 跑向无穷。
+2. **分支数 = 开环极点数 $n$**，且轨迹关于实轴**对称**（复根成共轭对）。
+3. **实轴上的轨迹**：某段实轴在轨迹上 ⟺ 它**右边**的实极点+实零点总数为奇数。
+4. **渐近线**：$n-m$ 条（$n$ 个极点、$m$ 个零点），夹角
+   $$\theta_k=\frac{(2k+1)\,180°}{n-m},\quad k=0,1,\dots,n-m-1$$
+   从实轴上的"质心 (centroid)" 发出：
+   $$\sigma_a=\frac{\sum_i p_i-\sum_j z_j}{n-m}$$
+   （Explorer 会把 $\sigma_a$ 直接标在图上，渐近线画成灰色虚线。）
+5. **分离点 (breakaway / break-in point)**：两条分支在实轴上汇合后离开实轴（或反过来汇入实轴）的点，满足
+   $$\frac{dK}{ds}=0\quad\Longleftrightarrow\quad \sum_i\frac{1}{s-p_i}=\sum_j\frac{1}{s-z_j}$$
+   典型二阶系统两个实极点之间的中点附近就是分离点——过了它，两个实极点变成一对共轭复极点。
+6. **虚轴穿越 (imaginary-axis crossing)**：轨迹穿过虚轴的那一刻，就是**闭环临界稳定**的增益——再大就失稳。把 $s=j\omega$ 代入特征方程，或用**劳斯判据 (Routh-Hurwitz)** 让某一行为零，可同时解出临界增益 $K_{\text{crit}}$ 和穿越频率 $\omega$。
+
+**为什么对你重要**：根轨迹回答了一个设计问题——"我想要的闭环极点（对应某个 $\zeta$、$\omega_n$、调节时间），现有结构靠调增益够不够得着？" 如果你想要的极点位置**不在轨迹上**，那就说明**光调增益不行，必须加校正环节（零点/极点）把轨迹掰过去**——这就引出下一节的超前/滞后。规则 4 的质心公式还告诉你一件直觉上很有用的事：**往左半平面加一个零点会把 $\sigma_a$ 往左拉，整条轨迹随之左移 → 系统更稳**；加极点则相反。
+
+### 2.1.2 怎么用这个交互器（具体操作）
+
+Explorer 左侧分四块：**放置模式**（Place Poles ✕ / Place Zeros ○，外加 Clear All、Undo Last）、**增益 $K$**（一根 $K$ 滑块，外加一根 $K_{\max}$ 滑块设上限）、**预设**、以及**当前 $K$ 下的闭环极点读数**。右侧上图是 s 平面根轨迹，下图是当前 $K$ 的阶跃响应，最下面是动态解说条。
+
+- **点击 s 平面放极点/零点**：选好模式后在图上点一下就放一个开环极点（红 ✕）或零点（蓝 ○）。放在虚轴外侧时会**自动补上共轭对**（放 $-1+j2$ 会同时出现 $-1-j2$），坐标自动吸附到 0.1 网格、接近实轴时吸附到实轴。
+- **拖 $K$ 滑块**：蓝色菱形（当前闭环极点）就沿着轨迹滑动。右上角实时显示 $n$、$m$ 和落在右半平面 (RHP) 的极点个数；一旦有 RHP 极点，顶部弹出红色 **UNSTABLE** 角标，阶跃曲线变红并发散。
+- **五个预设**：
+  - **2 Poles** —— $-1\pm j2$ 的典型二阶（$K_{\max}=20$），永远稳定，是默认入口；
+  - **3 Poles** —— 在上面基础上加 $-4$（$K_{\max}=50$），看那条多出来的分支怎样把另外两条**推向虚轴并最终穿越失稳**；
+  - **Pole + Zero** —— $-1\pm j2$ 加一个 $-3$ 的零点（$K_{\max}=30$），看零点把轨迹"拉"向左 → 更稳，这就是 D 项/超前校正的几何版；
+  - **RHP Pole** —— 极点放在 $+1\pm j1.5$（开环就不稳定，像倒立摆/人形平衡），看你怎样靠增益把它拉回左半平面；
+  - **Complex Pair** —— $-0.5\pm j3$ 配两个 $-2\pm j1.5$ 的零点（$K_{\max}=40$）。
+- **闭环极点读数 + 阶跃指标**：下图右上角会算出超调 (OS%)、稳态误差 (SS err)、上升时间 $t_r$、调节时间 $t_s$，让你把"极点在哪"和"响应长啥样"对上号。
+
+> 动手路线：先用 **2 Poles** 拖 $K$，看两个实极点先在分离点合并、变共轭、再竖直上升（阻尼下降但不失稳）。切到 **3 Poles**，重复拖 $K$，这回会看到分支冲过虚轴——记下让它临界稳定的那个 $K$，这就是劳斯判据算出来的 $K_{\text{crit}}$。最后切 **Pole + Zero**，对比同样的极点加了零点后整条轨迹左移多少。这三步走完，根轨迹的几何你就有手感了。
+
+---
+
+## 2.2 超前/滞后校正 (Lead/Lag)：PD/PI 的频域版，"回路整形"
+
+打开 [Lead/Lag Explorer](../lead_lag_explorer-zh.html) 和 [设计文档](../lead_lag_compensator_design-zh.html)。
+
+经典控制的另一条主线是**频域 (Bode 图)**。核心对象是开环频率响应 $L(j\omega)$，两个关键读数：
+
+- **穿越频率 (crossover frequency) $\omega_c$**：$|L(j\omega_c)|=1$（0 dB）处，大致等于闭环带宽 → 决定**快慢**。
+- **相位裕度 (phase margin) PM**：在 $\omega_c$ 处相位距 −180° 还差多少 → 决定**稳定性/阻尼**。经验：PM≈ζ×100，要 $\zeta\approx0.7$ 大约需要 PM≈65°。
+- **增益裕度 (gain margin) GM**：相位到 −180° 的那个频率上，幅值还差几 dB 到 0 dB。
+
+### 2.2.1 统一形式：一个传递函数，三种校正器
+
+设计文档里反复强调的一句话是：**真正重要的校正器形式只有一种**
+
+$$C(s)=K\cdot\frac{s+z}{s+p}$$
+
+剩下全看你把零点 $z$ 和极点 $p$ 的相对位置摆在哪：
+
+| 条件 | 名称 | 作用 | ≈ PID 中的 |
+|---|---|---|---|
+| $\lvert z\rvert<\lvert p\rvert$ | **超前 (lead)** | 零点更靠近原点 → 在 $\omega_c$ 附近**加相位**（相位凸起 phase bump）→ 提高 PM、加阻尼、提带宽 | **PD** |
+| $\lvert p\rvert<\lvert z\rvert$ | **滞后 (lag)** | 极点更靠近原点 → 抬**低频/直流增益** (DC boost) → 减小稳态误差，但牺牲一点相位 | **PI** |
+| $z=p$ | 平凡 | 零极点相消，$C(s)=K$ 纯增益 | 纯 P |
+| 超前 × 滞后级联 | **超前-滞后 (lead-lag)** | 两头都管 | **PID** |
+
+几何直觉（设计文档第 1 节）：在 $s=j\omega$ 处，$C(j\omega)$ 的相位 = **零点向量与水平方向的夹角 − 极点向量与水平方向的夹角**。谁离原点近，谁的向量就更"竖"、角度更大。零点近（超前）→ 净相位为正；极点近（滞后）→ 净相位为负。
+
+### 2.2.2 关键公式：超前能买到多少相位
+
+超前校正在零极点的**几何中点**处相位提升达到峰值。记比值 $r=p/z>1$（设计文档也写作 $\alpha$）：
+
+$$\omega_m=\sqrt{z\cdot p}\,,\qquad \phi_{\max}=\arcsin\!\left(\frac{p-z}{p+z}\right)=\arcsin\!\left(\frac{r-1}{r+1}\right)$$
+
+这就是任务里那条 $\phi_{\max}=\arcsin\frac{\alpha-1}{\alpha+1}$。比值 $r$ 主宰一切：
+
+| $r=p/z$ | $\phi_{\max}$ | 特征 |
+|---|---|---|
+| 2 | 19.5° | 温和超前 |
+| 5 | 41.8° | 中等超前，显著阻尼 |
+| 10 | 54.9° | 强超前 |
+| 20 | 64.8° | 极强超前，逼近极限 |
+| $\to\infty$ | $\to90°$ | 纯微分器（不可实现，噪声放大器）|
+
+### 2.2.3 完整设计流程（用文档里的被控对象 $G(s)=\dfrac{1}{s(s+2)}$ 走一遍）
+
+裸对象先体检：1 型二阶系统，$|G(j\omega)|=\dfrac{1}{\omega\sqrt{\omega^2+4}}$，$\angle G=-90°-\arctan(\omega/2)$。解 $|G|=1$ 得穿越频率 $\omega_{cp}=\sqrt{\sqrt5-2}\approx0.486$ rad/s，PM≈76.3°，GM=∞。裕度够，但**慢**（带宽才 0.49），且斜坡误差 $1/K_v=2=200\%$ 太烂。**超前求速度，滞后求精度**。
+
+**超前设计（要快 + 保阻尼）：**
+
+1. 定所需相位提升 $\phi_{\max}$（再加 5°–10° 安全裕度，因为放超前会把 $\omega_c$ 略往上推）。例：取 $\phi_{\max}=50°$。
+2. 算零极点比 $r=\dfrac{p}{z}=\dfrac{1+\sin\phi_{\max}}{1-\sin\phi_{\max}}$。$\sin50°\approx0.766\Rightarrow r\approx7.55$。
+3. 把相位凸起对准目标穿越频率：令 $\omega_m=\sqrt{zp}=\omega_c$，于是 $z=\dfrac{\omega_m}{\sqrt r}\approx0.177$，$p=r\,z\approx1.34$。
+4. 调 $K$ 让 $\omega_m$ 处增益为 1（超前网络在 $\omega_m$ 处抬了增益，要补偿）：
+   $$K=\left|\frac{j\omega_m+p}{j\omega_m+z}\right|=\frac{\sqrt{\omega_m^2+p^2}}{\sqrt{\omega_m^2+z^2}}\approx2.75$$
+   结果 $C_{\text{lead}}(s)=2.75\cdot\dfrac{s+0.177}{s+1.34}$（$|z|<|p|$，确是超前）。
+5. 验证：$L=C_{\text{lead}}\,G$ 在新穿越频率处 PM 改善，阶跃上升更快。**斜坡误差基本不变**——超前作用在 $\omega_c$ 附近，不动直流。
+
+**滞后设计（要精度）：**
+
+1. 选直流提升比 $\beta=z/p$（= 你想要的低频增益倍数）。例：$\beta=10$。
+2. 把**极点放在穿越频率以下至少一个十倍频**，免得相位凹陷吃掉 PM：$p=\dfrac{\omega_{cp}}{10}\approx0.0486$，$z=\beta p\approx0.486$。
+3. 调 $K$ 让 $\omega_{cp}$ 处增益仍为 1（保住 PM 和 $\omega_c$）：$K=\dfrac{\sqrt{\omega_{cp}^2+p^2}}{\sqrt{\omega_{cp}^2+z^2}}\approx0.71$。
+   结果 $C_{\text{lag}}(s)=0.71\cdot\dfrac{s+0.486}{s+0.0486}$（$|p|<|z|$，确是滞后），直流增益约 $7.1\times$，把斜坡误差从 200% 压到约 28%。
+
+**级联成超前-滞后（= PID）**：**先超前后滞后**（顺序要紧——先定 $\omega_c$ 处的 PM，再处理直流；反过来会被超前把 $\omega_c$ 推近滞后动态而吃掉刚买来的相位）。
+$$C_{\text{lead-lag}}(s)=1.95\cdot\frac{(s+0.177)(s+0.486)}{(s+1.34)(s+0.0486)}$$
+对照表（设计文档第 6 节）：
+
+| 配置 | PM | $\omega_{cp}$ [rad/s] | 斜坡误差 |
+|---|---|---|---|
+| 裸对象 | 76.3° | 0.49 | 200% |
+| 仅超前 | ~126° | ~0.49 | ~200%（不变）|
+| 仅滞后 | ~76.3° | ~0.49 | ~28%（改善 7×）|
+| 超前-滞后 | ~126° | ~0.49 | ~28% |
+
+数字实现：连续校正器用 **Tustin（双线性）变换** $s\approx\dfrac{2}{T_s}\dfrac{z-1}{z+1}$ 离散成差分方程，每级两乘两加两寄存器；超前-滞后**实现成两个串联一阶级**而非单个二阶节，避免系数量化、便于单独旁路调试。
+
+> **PID 和超前/滞后是同一件事的两种语言**：PID 从"时域误差三项"出发，超前/滞后从"频域整形 Bode 图"出发，但它们都在 s 平面上加同样的零极点。极限下映射是精确的：超前极点 $p\to\infty$ 退化成 PD，滞后极点 $p\to0$ 退化成 PI。区别只在：超前的极点是**有限**的（给高频滚降、限制噪声放大），PD 则无限放大噪声；滞后的直流增益**有限**，PI 在 $s=0$ 处的极点给无穷大直流增益。理解这一点，你的经典控制就打通了。
+
+### 2.2.4 怎么用这个交互器（具体操作）
+
+被控对象固定为 $G(s)=1/[s(s+2)]$。左侧三根滑块——**零点 $z$**、**极点 $p$**（两根都按 $\log_{10}$ 刻度，范围约 0.1–50）、**总增益 $K$**（0.1–20）。顶部一个大徽章实时判定 **LEAD / LAG / UNITY**：
+
+- **拖动 $z$、$p$ 的相对位置**就在超前和滞后之间切换——$z<p$ 亮青色 LEAD，$p<z$ 亮橙色 LAG，$z=p$ 灰色 UNITY。把 $p$ 拉向 $z$ 是弱超前，把两者拉开是强超前。
+- **四格主读数**：相位裕度 PM（按 <30°/30–50°/>50° 变红/橙/青）、增益裕度 GM、穿越频率 $\omega_c$、阶跃稳态误差（1 型恒为 0%）；下面再补**速度误差常数 $K_v$** 和**斜坡稳态误差** $1/K_v$。注意公式 $K_v=\lim_{s\to0}sL(s)=\dfrac{Kz}{2p}$ 就印在代码里。
+- **两张图**：上图是开环 Bode（灰=裸 $|G|$，橙=$|CG|$，青=$\angle CG$；0 dB 穿越处画竖虚线并标 PM，−180° 穿越处标 GM）；下图是闭环阶跃（灰=裸 $C{=}1$，紫=校正后）。
+- **底部解说条**会根据 $p/z$ 比值报"强/中/弱超前(滞后)"、按 $K$ 大小提示"穿越上移更快但更不稳/下移更慢更稳"、按 PM 区间评价阻尼，并给出当前 $K_v$ 和斜坡误差。
+
+> 动手：先把 $z$ 拖到 $p$ 左边做成超前，看 $\angle CG$ 在 $\omega_m$ 附近鼓起一个相位包、PM 跳上去、紫色阶跃变快变利落；再把 $z$ 拖到 $p$ 右边做成滞后，看低频 $|CG|$ 抬升（$K_v$ 变大、斜坡误差下降）而相位在 $\omega_c$ 处略塌。这正对应 2.2.3 里"超前买相位、滞后买精度"。
+
+**双臂关联**：当你的关节回路带宽上不去、或老是临界振荡，频域视角能告诉你"差多少相位、在哪个频率差"，比时域瞎调高效得多。机器人力控里判断接触稳定性，本质也是看回路在接触频率附近的相位裕度。
+
+---
+
+## 2.3 水床效应 / Bode 积分：物理不让你白拿
+
+打开 [水床效应中文版](../bode_integral_waterbed-zh.html)。这是 Lesson 1.4 那句"RHP 零点是硬限制"在频域的**严格定理化**，也是九大问题里**问题 9（权衡）**的理论根。
+
+核心对象是**灵敏度函数 (sensitivity function) $S(s)=\dfrac{1}{1+L(s)}$**：它表示扰动/参考误差被闭环压制的程度。$|S|$ 小 = 误差被压得狠 = 好。
+
+几个直接读数：高回路增益处（$|L|\gg1$）$S\approx1/L\ll1$，回路碾碎误差；低回路增益处（$|L|\ll1$）$S\approx1$，误差原样穿过；**穿越频率处** $|S|\approx\dfrac{1}{\sqrt{2(1+\sin\text{PM})}}$——PM 直接决定灵敏度峰多高。灵敏度峰 $M_s=\max_\omega|S(j\omega)|$ 是最有用的单数值鲁棒性指标之一：$M_s<2$（6 dB）算尚可，$M_s>3$ 就逼近失稳。
+
+### 2.3.1 Bode 灵敏度积分定理
+
+**对一个开环稳定、相对阶 ≥ 2（极点比零点至少多一个）的系统：**
+
+$$\int_0^\infty \ln|S(j\omega)|\,d\omega = 0$$
+
+读懂它：$\ln|S|$ 曲线**与 0 轴围成的正负面积必须相等**。你在低频把 $|S|$ 压到很小（$\ln|S|<0$，负面积），就**必然**在某个高频段把 $|S|$ 顶到大于 1（$\ln|S|>0$，正面积）——那里的扰动被**放大**了。像按水床：这头压下去，那头一定鼓起来。**这是守恒律，不是工程师水平不够。**
+
+证明梗概：$L$ 严格真 ⇒ $|s|\to\infty$ 时 $S\to1$；$L$ 无 RHP 极点 ⇒ $S$ 在右半平面内既无极点又无零点 ⇒ $\ln S$ 在右半平面解析。沿大半圆围线用 Cauchy 定理，半圆贡献随 $S\to1$ 消失，于是沿虚轴积分为零，取实部即得定理。**关键前提就是"$S$ 在右半平面无极点无零点"**——打破它，积分不再为零。
+
+注意它**没**说什么：它说的是 $\ln|S|$ 的积分（单位奈培 nepers），不是 $|S|$ 本身。所以窄带 40 dB 的深削，要靠宽得多的带上 3 dB 放大来"偿付"。它也没说你不能有好性能——只是不能**在每个频率上**都好。
+
+### 2.3.2 有 RHP 极点/零点时：积分严格为正
+
+更狠的是：**如果系统有右半平面极点 (RHP pole)（开环不稳定，比如倒立摆、人形站立平衡），定理右边变成正数**
+
+$$\int_0^\infty \ln|S(j\omega)|\,d\omega = \pi\sum_i \operatorname{Re}(p_i)>0$$
+
+每个不稳定极点按其实部（"多不稳定"）加一笔**正面积债**——你连净面积为零都做不到，灵敏度平均（对数意义）必须 >1，也就是**某些频段必须放大扰动**，这就是镇定的最低价码。
+
+**RHP 零点 (RHP zero)** 则给低频性能设上限：对实 RHP 零点 $z>0$，
+$$M_s\ \ge\ \exp\!\left(\frac{\pi z}{2\,\omega_B}\right)$$
+想要高带宽（$\omega_B$ 逼近 $z$）→ $M_s$ 指数爆炸。**RHP 零点直接给带宽设死天花板**（大约 $z/2$）。极点和零点同时存在时两笔债叠加，设计空间被挤得很紧——这就是为什么磁悬浮（只有 RHP 极点）比平衡双摆（RHP 极点 + 某些构型下的 RHP 零点）容易得多。
+
+工程上既然必须付代价，问题就变成**把灵敏度峰放在哪损害最小**：放到穿越频率之上（那里只放大本来就小的高频噪声，LQR 天然这么做）、放到被控对象有天然阻尼/谐振吸收的频段、或用**前馈**绕开（前馈不进灵敏度函数，等于减轻反馈负担）。
+
+> **对你的双臂/人形最现实的一条**：人形平衡本身是 RHP 极点系统（不控制就倒），柔性关节带 RHP 零点。Bode 积分告诉你：**带宽、抗扰、鲁棒裕度三者不可能同时拉满**，你只能选择"在哪个频段付代价"。这就是为什么后面 LQR 的 $Q/R$、MPC 的权重本质都是"刻意选择落点"，而不是"消除矛盾"。注意 MPC 也逃不出 Bode——约束甚至让事情更糟（饱和是暂时的增益损失，让回路更难在该深的地方压出深凹陷）；它的好处只是**显式尊重约束**而非天真饱和，从而尽量保住线性设计的灵敏度形状。
+
+---
+
+## 2.4 抗积分饱和 (Anti-Windup)：Lesson 1 那个 windup 的解法
+
+打开 [抗积分饱和中文版](../anti_windup-zh.html)。这是九大问题里**问题 3（约束）**第一次被正面处理。
+
+根因一句话：**每个控制器都默认 $u_{\text{applied}}=u_{\text{computed}}$**，但执行器会饱和 $u_{\text{applied}}=\text{sat}(u_{\text{computed}})$。比例项无记忆、微分项记忆会衰减，唯独**积分器是个状态变量**——饱和期间误差照在，积分器还在 $u_I(t)=\int_0^t K_i e\,d\tau$ 里无界累加（"卷起来 winds up"）；等误差变号，它只能以 $\propto K_i e$ 的速率慢慢退绕，于是**巨大超调 + 长时间振荡恢复**。三种主流解法：
+
+### 2.4.1 钳位 (clamping) / 条件积分 (conditional integration)
+
+检测到饱和且误差还在往墙里推时，就**冻结积分器**（停止累加）。简单，工业最常用，`servo_motor_pid.html` 用的就是这个。逻辑（来自文档伪代码）：
+
+```c
+// Standard PI with clamping anti-windup
+error = reference - measurement;
+u_raw = Kp*error + integral;
+if (u_raw > u_max) {
+    u = u_max;
+    if (error > 0) integral = integral;        // 冻结：别再加 Ki*Ts*error
+    else           integral += Ki * Ts * error;
+} else if (u_raw < u_min) {
+    u = u_min;
+    if (error < 0) integral = integral;        // 冻结
+    else           integral += Ki * Ts * error;
+} else {
+    u = u_raw;
+    integral += Ki * Ts * error;               // 正常积分
+}
+```
+
+**对**：零开销、保证积分器不在撞墙方向卷起、解决约 80% 的常见情况。**错**：若 $u>u_{\max}$ 但 $e<0$（比例项为负、积分器为正）仍会卷；管不了观测器饱和；纯比例就把输出顶饱和时积分器照样能偷偷累加；冻结/解冻切换有小瞬态。
+
+### 2.4.2 反算法 (back-calculation)：那个按比例的修法
+
+不冻结积分器，而是把**饱和误差**反馈进去主动往回拽。定义 $\tilde u=u_{\text{applied}}-u_{\text{computed}}$，给积分器动态加一项：
+
+$$\dot u_I(t)=K_i\,e(t)+\frac{1}{T_t}\,\tilde u(t)$$
+
+其中 $T_t$ 是**跟踪时间常数 (tracking time constant)**。不饱和时 $\tilde u=0$，正常工作；饱和时 $\tilde u\neq0$ 把积分器拉到"恰好让 $u_{\text{computed}}$ 等于饱和输出"的值。$\dfrac{1}{T_t}$ 越大、修正越猛：
+
+| $T_t$ | 行为 |
+|---|---|
+| $T_t\to0$ | 瞬时复位，等价条件积分 |
+| $T_t\approx T_i$ | 修正与积分同速率，平衡 |
+| $T_t\gg T_i$ | 修正太弱，几乎和没有 AW 一样卷 |
+| $T_t$ 太小 | 每次饱和把积分器猛拽，可能抖振 (chattering) |
+
+经验值：PID 取 $T_t=\sqrt{T_i T_d}$，PI 取 $T_t=T_i$（实践 $0.5T_i\!\sim\!2T_i$ 都行）。离散实现（积分器**始终在跑**、从不冻结，因此退饱和平滑、无模式切换瞬态）：
+
+```c
+// PI with back-calculation anti-windup
+u_raw = Kp*error + integral;
+u = clamp(u_raw, u_min, u_max);
+u_tilde = u - u_raw;                                   // 饱和误差
+integral += Ts * (Ki * error + (1.0/Tt) * u_tilde);
+```
+
+### 2.4.3 观测器式 / 一致性 AW（条件化 conditioning）
+
+最一般的视角：任何动态控制器写成状态空间 $\dot x_c=A_c x_c+B_c e,\ u=C_c x_c+D_c e$，饱和时给状态加修正项
+
+$$\dot x_c=A_c x_c+B_c e+L\,(u_{\text{sat}}-u)$$
+
+$L$ 是**条件化增益**，常取 $L=B_c/D_c$。钳位是 $L\to\infty$ 的单向退化情形，反算法是 $L=1/T_t$ 的标量情形。这套框架对 LQG 观测器、$H_\infty$、谐振控制器、超前-滞后滤波器**一视同仁**——所以 **LQR 其实也需要 AW**：它的静态反馈 $u=-Kx$ 没积分器，但**观测器**有记忆，必须把**饱和后的 $u$**（实际施加值）喂给观测器 $\hat x_{k+1}=A\hat x_k+B\,\text{sat}(-K\hat x_k)+L(y_k-C\hat x_k)$，否则 $\hat x$ 会发散（"观测器饱和 observer windup"）。统一原理一句话：**任何依赖"$u$ 本应是多少"的控制器状态，都必须被修正以反映 $u$ 实际是多少。**
+
+**最关键的认知**（务必记住，这是后面 MPC 的卖点伏笔）：
+
+> **抗饱和本质上是个补丁——它在承认"核心控制律根本不知道执行器有极限"。** 而 MPC 把约束 $u_{\min}\le u\le u_{\max}$ 直接写进优化里，每步从当前测得状态全新求解、对过去违约没有持久记忆，求解器从一开始就"看见墙"并绕开走，**根本不需要抗饱和**——带约束优化本身*就是*抗饱和。代价是算力：钳位 PI 约 10 次浮点运算，带 QP 的 MPC 要数千次。这就是为什么 Lesson 7 我会说"QP-MPC 不需要 anti-windup，这正是它的杀手锏"。
+
+**双臂关联**：力矩饱和、关节限速时，独立关节 PID + 抗饱和能扛一阵，但多关节协同饱和（耦合约束 = 往可行多面体上投影）时补丁会失效——这又是走向 QP 型控制的动机。
+
+---
+
+## 2.5 串级控制 (Cascaded Control)：你的电机驱动器就长这样
+
+打开 [串级控制中文版](../cascaded_control-zh.html)。**这一节和你的硬件最贴近**，强烈建议精读。
+
+真实伺服驱动器**从来不是一个 PID**，而是**三个嵌套回路**，按被控对象天然的时间尺度边界切分（$V\to i\to\tau\to\omega\to\theta$ 单向流动，因为 $L/R\ll J/B$）：
+
+```
+位置环(最慢) → 速度环 → 电流/力矩环(最快)
+  position        velocity      current/torque
+```
+
+| 回路 | 控制对象 | 带宽（典型）| 看到的物理 |
+|---|---|---|---|
+| 电流环（最内）| 电机电流 $i$ | 1–5 kHz | 电气动态 $L,R$，本质是**力矩源**（$i\propto\tau$）|
+| 速度环（中间）| 轴转速 $\omega$ | 100–500 Hz | 机械动态 $J,B$ |
+| 位置环（最外）| 轴角 $\theta$ | 10–50 Hz | 纯积分器 + 速度环 |
+
+各环都是 PI（位置环常用纯 P，因为对象已含一个积分器）。整定从内到外、**回路间无需迭代**：电流环看 $\dfrac{i}{V}=\dfrac1{Ls+R}$（极点 $-R/L$）用 PI 闭成一阶滞后 $T_i\approx\dfrac1{\tau_i s+1}$；速度环把它近似成 $\approx1$，于是只看到一阶对象 $\dfrac{K_t}{Js+B}$，PI 极点配置给出 $K_{p,v}=\dfrac{2\zeta\omega_n J-B}{K_t},\ K_{i,v}=\dfrac{\omega_n^2 J}{K_t}$；位置环再把速度环近似成 $\dfrac1{\tau_v s+1}$，对象成 $\dfrac{1}{s(\tau_v s+1)}$，纯 P 即可，闭环 $\omega_p=\sqrt{K_{p,p}/\tau_v}$。
+
+### 2.5.1 为什么要串级？三个理由
+
+1. **带宽分离 (bandwidth separation)**：内环比外环快几倍，于是外环设计时可把内环近似成"≈1"（瞬间完成），把一个难的高阶问题拆成几个简单低阶问题。
+2. **分层抗扰**：每一环就地消化自己层级的扰动（电流环秒杀反电动势 $K_e\omega$，速度环以 200+ Hz 压掉负载力矩 $\tau_L$，不让它积分成位置误差）。
+3. **分层限幅**：每一环单独做饱和/抗饱和管理。各环跑同一套反算 AW、用自己的 $u_{\min}/u_{\max}$、自己的 $T_t$（PI 简单取 $T_t=1/K_i$），**无交叉耦合**——一个内环饱和不会污染外环积分器。整块控制器（单 PID 或 LQR）里一个状态饱和会渗透到所有状态，串级天然隔离。
+
+### 2.5.2 带宽分离规则：5–10× 从哪来
+
+文档给了干净推导：内环用 PI 做**零极点对消**后开环成纯积分器，闭环是一阶 $\dfrac1{s/\omega_{\text{in}}+1}$；外环把它当对象再串一个积分器，闭环成二阶
+
+$$T_{\text{out}}(s)=\frac{\omega_{\text{out}}\,\omega_{\text{in}}}{s^2+\omega_{\text{in}}s+\omega_{\text{out}}\omega_{\text{in}}}\ \Longrightarrow\ \boxed{\omega_n=\sqrt{\omega_{\text{out}}\omega_{\text{in}}},\quad \zeta=\tfrac12\sqrt{\tfrac{\omega_{\text{in}}}{\omega_{\text{out}}}}}$$
+
+阻尼比只取决于带宽比 $\omega_{\text{in}}/\omega_{\text{out}}$：
+
+| $\omega_{\text{in}}/\omega_{\text{out}}$ | $\zeta$ | 阶跃 |
+|---|---|---|
+| 1 | 0.50 | 严重欠阻尼，16% 超调 |
+| 2 | 0.707 | **理论最优**（ITAE 最小），5% 超调 |
+| 4 | 1.00 | 临界阻尼，无超调 |
+| 5 | 1.12 | 过阻尼，保守 |
+
+理论甜点是 2×，但工业用 **3–5×**：因为对消不完美（电阻随温漂、电感随饱和变）约补 1.5×、未建模延迟（PWM 更新、编码器量化、抗混叠滤波）再补 1.5×，$2\times1.5\times1.5\approx4.5$。**5–10× 不是民间传说，是理论最优 ×标准工业降额。** 低于 2× 时内环相位滞后开始污染外环，"独立设计每环"就失效——而那恰恰是 LQR 用全状态反馈干的事。（还有第二条独立理由让外环跑得慢：数字实现下，外环慢极点在 $z=e^{sT_s}$ 映射里会聚到 $z\approx1$ 边缘，32 位浮点的有限字长会把它推出单位圆 → 数值发散；增大 $T_s$ 把极点从 $z=1$ 拉开，所以 $T_{s,\text{out}}\ge(3\!\sim\!10)T_{s,\text{in}}$。）
+
+> **双臂关联——这点非常重要**：你做的关节力控/阻抗控制，几乎都建立在"**底层有一个高带宽力矩环**"这个前提上。你的上层（无论是阻抗、WBC-QP 还是 MPC）输出的是**期望力矩/电流**，由最内环去实现。理解串级 = 理解"为什么上层控制可以假设自己能直接命令力矩"。后面学 LQR/MPC 时，它们通常坐在这个力矩环之上，而不是直接控电压。
+
+### 2.5.3 串级 vs 全状态 LQR
+
+把串级整体展开写成一个反馈律，它**就是一个 LQR**——但增益矩阵被强行约束成结构化的（特定非对角位置为零，反映 $V\to i\to\omega\to\theta$ 的物理方向性）。LQR 则自由地用全部状态的任意线性组合。
+
+- **何时一致**：对角 $Q$ + 链式积分器对象时，最优 $K$ 自然呈现串级结构（LQR"发现"了串级）。
+- **何时不一致**：强交叉耦合（LQR 能用 $k_i$ 部分抵消反电动势，串级不能，因为电流环只看 $i_{\text{ref}}$ 不直接看 $i$）、非链式拓扑、非对角 $Q$ 加权。
+- **LQR 严格更优，为何工业仍用串级**：①整定——三个直观带宽目标，车间工程师不需懂 Riccati；②饱和——每环 AW 简单独立已验证；③诊断——位置振荡查速度环、电机粗糙查电流环，每个症状有物理解释；④实现——六个增益、零次矩阵运算、两美元单片机就能跑；⑤稳定性是结构性保证（每个内环稳且快 5×，整体就稳）。
+
+文档一句话点题：**最优性不是唯一的设计目标**——一个技师能整定的次优控制器，胜过一个需要博士学位才能调的最优控制器。这正好把我们推向 Lesson 3/4：当手工结构化不够用时，就交给数学自动算全状态反馈。
+
+---
+
+## 2.6 Lesson 2 小结 + 承上启下
+
+把这一课挂回九大问题：
+
+- 根轨迹 / 超前滞后 / Bode → 系统化解决**问题 2（惯性/相位滞后）**和**问题 9（权衡）**的设计工具；
+- 水床效应 → 把**问题 9** 上升为不可违背的物理定律（开环稳定 $\int\ln|S|=0$；不稳定则 $=\pi\sum\operatorname{Re}(p_i)>0$）；
+- 抗饱和 → 给**问题 3（约束）**打的第一块补丁（钳位 / 反算法 $1/T_t$ / 条件化，也暴露了 PID 框架的根本缺陷）；
+- 串级 → 用**结构**（带宽分离 5–10×）化解 MIMO 的一种工程智慧，但仍是"手工指定"。
+
+**经典控制的天花板**：所有这些方法本质都是 **SISO + 手工结构设计**。当系统变成强耦合 MIMO（你的双臂！），"一个回路一个回路地整形"会因为交叉耦合而互相打架。这时需要一种能**同时、自动地协调所有通道**的语言——**状态空间**。
+
+**Lesson 3** 我们就进入现代控制的语言：**状态空间与特征值/特征向量**。我会讲清楚 $\dot x=Ax+Bu$、为什么"极点 = 矩阵 $A$ 的特征值"、模态分解、可控性/可观性（PBH 判据），以及**极点配置**——直接用 $K$ 把 $A-BK$ 的特征值放到你想要的任何地方。这是 LQR 和观测器的地基。
+
+要我**继续 Lesson 3** 吗？还是你先去玩根轨迹和 Lead/Lag 这两个交互器、读读串级控制那篇，有问题先问我？
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>
