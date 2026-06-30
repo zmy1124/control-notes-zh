@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controllers from PID to QP-MPC</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --accent-glow: rgba(88,166,255,0.12);
+  --green: #3fb950;
+  --cyan: #4cc9f0;
+  --orange: #f0883e;
+  --teal: #00bcd4;
+  --pink: #f72585;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* Hero */
+.hero {
+  text-align: center;
+  padding: 60px 24px 40px;
+  background: linear-gradient(180deg, rgba(88,166,255,0.05) 0%, transparent 100%);
+  border-bottom: 1px solid var(--border);
+}
+.hero h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  margin-bottom: 8px;
+}
+.hero h1 span { color: var(--accent); }
+.hero .subtitle {
+  font-size: 1.05rem;
+  color: var(--text-secondary);
+  max-width: 600px;
+  margin: 0 auto 20px;
+}
+.hero .tagline {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-style: italic;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+/* Progression bar */
+.progression {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  padding: 32px 16px;
+  flex-wrap: wrap;
+}
+.progression .step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+.progression .arrow {
+  font-size: 1.2rem;
+  color: var(--border);
+  margin: 0 4px;
+  user-select: none;
+}
+.step.s-pid { color: var(--cyan); border-color: rgba(76,201,240,0.3); }
+.step.s-lqr { color: var(--orange); border-color: rgba(240,136,62,0.3); }
+.step.s-mpc { color: var(--teal); border-color: rgba(0,188,212,0.3); }
+.step.s-nmpc { color: var(--pink); border-color: rgba(247,37,133,0.3); }
+
+/* Cards grid */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  padding: 0 24px 40px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 24px;
+  text-decoration: none;
+  color: var(--text);
+  transition: all 0.2s;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  overflow: hidden;
+}
+.card:hover {
+  border-color: var(--accent);
+  background: rgba(88,166,255,0.04);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+}
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+}
+.card.c-pid::before { background: var(--cyan); }
+.card.c-lqr::before { background: var(--orange); }
+.card.c-mpc::before { background: var(--teal); }
+.card.c-zero::before { background: var(--pink); }
+
+.card .card-icon {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.card .card-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 10px;
+  width: fit-content;
+}
+.tag-pid { background: rgba(76,201,240,0.15); color: var(--cyan); }
+.tag-lqr { background: rgba(240,136,62,0.15); color: var(--orange); }
+.tag-mpc { background: rgba(0,188,212,0.15); color: var(--teal); }
+.tag-zero { background: rgba(247,37,133,0.15); color: var(--pink); }
+
+.card h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.card p {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  flex: 1;
+}
+.card .card-features {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.card .card-features span {
+  font-family: var(--mono);
+}
+
+/* Footer */
+footer {
+  text-align: center;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+/* Responsive */
+@media (max-width: 700px) {
+  .hero h1 { font-size: 1.4rem; }
+  .cards { grid-template-columns: 1fr; padding: 0 12px 24px; }
+  .progression { gap: 2px; }
+  .progression .arrow { margin: 0 1px; }
+}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Controllers <span>from PID to QP-MPC</span></h1>
+  <p class="subtitle">
+    Interactive simulators tracing the evolution of feedback control &mdash;
+    all applied to the same DC motor servo.
+  </p>
+  <p class="tagline">
+    "Four generations of engineers looked at the same motor and came up with
+    four radically different answers. Not because the motor changed, but because
+    what they had available changed."
+  </p>
+</div>
+
+<div class="progression">
+  <span class="step s-pid">PID</span>
+  <span class="arrow">&rarr;</span>
+  <span class="step s-lqr">LQR / LQI</span>
+  <span class="arrow">&rarr;</span>
+  <span class="step s-mpc">QP-MPC</span>
+  <span class="arrow">&rarr;</span>
+  <span class="step s-nmpc">Nonlinear MPC</span>
+</div>
+
+<div class="cards">
+
+  <a href="pid_explorer.html" class="card c-pid">
+    <div class="card-icon">&#x1F399;&#xFE0F;</div>
+    <span class="card-tag tag-pid">Classical &middot; SISO</span>
+    <h2>PID Explorer</h2>
+    <p>
+      Start here. Tune Kp, Kd, Ki on a 2nd-order plant and watch the pole-zero
+      map update in real time. Build intuition for what each term does before
+      moving to real motors.
+    </p>
+    <div class="card-features">
+      <span>&zeta;<sub>eff</sub></span>
+      <span>&omega;<sub>n,eff</sub></span>
+      <span>poles &times;</span>
+      <span>zeros &compfn;</span>
+      <span>7 presets</span>
+    </div>
+  </a>
+
+  <a href="servo_motor_pid.html" class="card c-pid">
+    <div class="card-icon">&#x1F5DC;&#xFE0F;</div>
+    <span class="card-tag tag-pid">Real Physics &middot; DC Motor</span>
+    <h2>Servo Motor PID</h2>
+    <p>
+      Apply PID to a brushed DC motor with real parameters &mdash; R, L, Kt, J, B.
+      Voltage saturation, anti-windup, and disturbance torque injection show
+      where classical control meets physics.
+    </p>
+    <div class="card-features">
+      <span>3rd-order motor</span>
+      <span>&plusmn;V<sub>max</sub> saturation</span>
+      <span>&tau;<sub>dist</sub></span>
+      <span>stiff ODE guard</span>
+      <span>7 presets</span>
+    </div>
+  </a>
+
+  <a href="lead_lag_explorer.html" class="card c-pid">
+    <div class="card-icon">&#x1F4C9;</div>
+    <span class="card-tag tag-pid">Compensator &middot; Bode &middot; Loop Shaping</span>
+    <h2>Lead / Lag Compensator Explorer</h2>
+    <p>
+      Design lead and lag compensators interactively on a 2nd-order plant.
+      Tune &alpha;, &beta;, K and watch the Bode plot and step response update
+      in real time. See phase margin at the 0 dB crossover with guide lines.
+    </p>
+    <div class="card-features">
+      <span>lead &amp; lag sliders</span>
+      <span>dual-axis Bode</span>
+      <span>PM &amp; GM readout</span>
+      <span>step response</span>
+      <span>TF display</span>
+    </div>
+  </a>
+
+  <a href="root_locus_explorer.html" class="card c-pid">
+    <div class="card-icon">&#x1F300;</div>
+    <span class="card-tag tag-pid">Root Locus &middot; Pole Placement &middot; Gain Design</span>
+    <h2>Root Locus Explorer</h2>
+    <p>
+      Click to place poles and zeros, then drag K to see the closed-loop poles trace
+      the root locus. Watch branches emerge, break away, and cross the imaginary axis.
+      The missing link between &ldquo;turn the gain&rdquo; and &ldquo;the poles move like this.&rdquo;
+    </p>
+    <div class="card-features">
+      <span>click-to-place p/z</span>
+      <span>K slider 0&rarr;&infin;</span>
+      <span>branch tracing</span>
+      <span>step response</span>
+      <span>5 presets</span>
+    </div>
+  </a>
+
+  <a href="sysid_explorer.html" class="card c-pid">
+    <div class="card-icon">&#x1F50D;</div>
+    <span class="card-tag tag-pid">PRBS &middot; Least Squares &middot; Model Fitting</span>
+    <h2>System Identification Explorer</h2>
+    <p>
+      A plant hides behind a black box. Excite it with a PRBS, collect I/O data,
+      fit an ARX model via least squares, and validate on held-out data. The
+      missing first chapter: where A, B, C, D actually come from.
+    </p>
+    <div class="card-features">
+      <span>4 hidden plants</span>
+      <span>PRBS excitation</span>
+      <span>least-squares fit</span>
+      <span>train/val split</span>
+      <span>step response compare</span>
+    </div>
+  </a>
+
+  <a href="pole_placement_explorer.html" class="card c-lqr">
+    <div class="card-icon">&#x1F3AF;</div>
+    <span class="card-tag tag-lqr">State Feedback &middot; Eigenvalue Design</span>
+    <h2>Pole Placement Explorer</h2>
+    <p>
+      Choose K to place the eigenvalues of A&minus;BK exactly where you want them.
+      Drag poles on the s-plane, tune k&#x2081; and k&#x2082;, and watch the closed-loop
+      response obey the eigenvalues you chose. The bridge from &ldquo;what are eigenvalues?&rdquo;
+      to &ldquo;I design with them.&rdquo;
+    </p>
+    <div class="card-features">
+      <span>s-plane pole map</span>
+      <span>click-to-place poles</span>
+      <span>k&#x2081;, k&#x2082; sliders</span>
+      <span>A&minus;BK readout</span>
+      <span>7 presets</span>
+    </div>
+  </a>
+
+  <a href="lqr_explorer.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9EE;</div>
+    <span class="card-tag tag-lqr">Optimal &middot; MIMO</span>
+    <h2>LQR Explorer</h2>
+    <p>
+      Tune cost weights Q &amp; R instead of gains. The CARE solver returns the
+      mathematically optimal state-feedback matrix K. Overlay PID to see how
+      classical tuning compares to optimal control.
+    </p>
+    <div class="card-features">
+      <span>LQI (4-state)</span>
+      <span>CARE solver</span>
+      <span>PID overlay</span>
+      <span>k<sub>&theta;</sub> feedforward</span>
+      <span>6 presets</span>
+    </div>
+  </a>
+
+  <a href="observer_explorer.html" class="card c-lqr">
+    <div class="card-icon">&#x1F441;&#xFE0F;</div>
+    <span class="card-tag tag-lqr">Luenberger &middot; Kalman &middot; Output Feedback</span>
+    <h2>Observer Explorer</h2>
+    <p>
+      LQR gives u = &minus;Kx, but you only measure position. Design a Luenberger
+      observer to estimate hidden states (&omega;, i), add noise, and watch the
+      separation principle in action &mdash; the missing half of every real controller.
+    </p>
+    <div class="card-features">
+      <span>Luenberger observer</span>
+      <span>pole placement</span>
+      <span>noise injection</span>
+      <span>separation principle</span>
+      <span>5 presets</span>
+    </div>
+  </a>
+
+  <a href="servo_qp_mpc.html" class="card c-mpc">
+    <div class="card-icon">&#x1F9E9;</div>
+    <span class="card-tag tag-mpc">Constrained &middot; Receding Horizon</span>
+    <h2>QP-MPC Explorer</h2>
+    <p>
+      Hard constraints enter the optimization. A QP solver finds the best control
+      sequence that respects &plusmn;V<sub>max</sub> and &plusmn;I<sub>max</sub>.
+      Parallel LQR simulation proves the constrained optimum is structurally
+      different from simply saturating LQR.
+    </p>
+    <div class="card-features">
+      <span>online QP solver</span>
+      <span>prediction horizon</span>
+      <span>LQR comparison</span>
+      <span>V &amp; I limits</span>
+      <span>N=3&ndash;30</span>
+    </div>
+  </a>
+
+  <a href="zero_effect_explorer.html" class="card c-zero">
+    <div class="card-icon">&#x1F4C8;</div>
+    <span class="card-tag tag-zero">Transfer Function &middot; Intuition</span>
+    <h2>Zero-Effect Explorer</h2>
+    <p>
+      Deep-dive on zeros: why derivative action speeds things up, why RHP zeros
+      impose hard bandwidth limits, and how multiple zeros compound. The
+      transfer-function view that explains <em>why</em> the controllers above
+      behave the way they do.
+    </p>
+    <div class="card-features">
+      <span>LHP &amp; RHP zeros</span>
+      <span>up to 3 zeros</span>
+      <span>combined trace</span>
+      <span>7 presets</span>
+    </div>
+  </a>
+
+  <a href="sensor_bandwidth_explorer.html" class="card c-zero">
+    <div class="card-icon">&#x1F4E1;</div>
+    <span class="card-tag tag-zero">Sensor &middot; Bandwidth Limit &middot; Positive Feedback</span>
+    <h2>Sensor Bandwidth Explorer</h2>
+    <p>
+      What happens when your sensor is bandlimited? The feedback path
+      H(s) &ne; 1 introduces a hidden positive feedback loop. Slide K<sub>p</sub>
+      up or &omega;<sub>s</sub> down and watch the red trace diverge while the blue
+      trace stays stable &mdash; the sensor sets a hard ceiling.
+    </p>
+    <div class="card-features">
+      <span>ideal vs real sensor</span>
+      <span>step response</span>
+      <span>pole migration</span>
+      <span>PM &amp; BW readout</span>
+      <span>stability status</span>
+    </div>
+  </a>
+
+  <a href="adrc_explorer.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9EC;</div>
+    <span class="card-tag tag-lqr">ADRC &middot; ESO &middot; Disturbance Rejection</span>
+    <h2>ADRC vs PID Explorer</h2>
+    <p>
+      Active Disturbance Rejection Control — three knobs replace dozens of PID
+      parameters. An Extended State Observer estimates and cancels the total
+      disturbance in real time. Compare step response, disturbance rejection,
+      and parameter-shift robustness side-by-side.
+    </p>
+    <div class="card-features">
+      <span>&omega;<sub>c</sub>, &omega;<sub>o</sub>, b<sub>0</sub> tuning</span>
+      <span>ESO f̂(t) estimate</span>
+      <span>disturbance types</span>
+      <span>param shift test</span>
+      <span>ISE &amp; peak|u|</span>
+    </div>
+  </a>
+
+</div>
+
+<div style="text-align:center;padding:0 24px 0;max-width:1200px;margin:0 auto;">
+  <div style="font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-secondary);border-bottom:1px solid var(--border);padding-bottom:4px;margin-bottom:12px;">
+    Deep Dives
+  </div>
+</div>
+
+<div class="cards">
+
+
+  <a href="core_problems_controller_design.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9E9;</div>
+    <span class="card-tag tag-lqr">Framework &middot; Nine Problems</span>
+    <h2>Core Problems in Controller Design</h2>
+    <p>
+      Every controller, from PID to nonlinear MPC, is an answer to the same nine
+      fundamental problems &mdash; measurement, inertia, constraints, uncertainty,
+      disturbances, nonlinearity, stability, computation, and trade-offs. The
+      framework that explains why the field evolved the way it did.
+    </p>
+    <div class="card-features">
+      <span>9 problem taxonomy</span>
+      <span>Luenberger &amp; Kalman</span>
+      <span>H&infin; &amp; robustness</span>
+      <span>evolutionary arc table</span>
+      <span>separation principle</span>
+    </div>
+  </a>
+
+  <a href="poles_zeros_ode.html" class="card c-pid">
+    <div class="card-icon">&#x1F4D0;</div>
+    <span class="card-tag tag-pid">Fundamentals &middot; ODE</span>
+    <h2>Poles, Zeros &amp; Differential Equations</h2>
+    <p>
+      Every transfer function is a differential equation in disguise. Learn why
+      a pole at &minus;&sigma; + j&omega; means oscillation at &omega; rad/s with decay
+      e<sup>&minus;&sigma;t</sup>, and how zeros determine which modes the input excites.
+    </p>
+    <div class="card-features">
+      <span>ODE &harr; TF mapping</span>
+      <span>homogeneous modes</span>
+      <span>zero residues</span>
+      <span>root locus via ODE</span>
+    </div>
+  </a>
+
+  <a href="eigenvalues_eigenvectors.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9EE;</div>
+    <span class="card-tag tag-lqr">Fundamentals &middot; Modal Analysis</span>
+    <h2>Eigenvalues &amp; Eigenvectors in Control</h2>
+    <p>
+      Why does modern control theory orbit around Ax=&lambda;x? From geometric
+      intuition through pole placement, LQR, Kalman filters, and the separation
+      principle &mdash; the 31-section deep dive that connects linear algebra to
+      every controller you will ever design.
+    </p>
+    <div class="card-features">
+      <span>eigenvalue &harr; pole proof</span>
+      <span>modal coordinates z</span>
+      <span>PBH test</span>
+      <span>diagonalization</span>
+      <span>pole placement &amp; LQR</span>
+    </div>
+  </a>
+
+  <a href="pure_pd_unimplementable.html" class="card c-pid">
+    <div class="card-icon">&#x26A1;</div>
+    <span class="card-tag tag-pid">PD &middot; Properness &middot; Practice</span>
+    <h2>Why Pure PD Is Unimplementable</h2>
+    <p>
+      Theory says pure PD can't exist &mdash; improper transfer function, infinite
+      HF gain. Yet your MCU code runs fine without a dedicated LPF. The answer:
+      your hardware already contains four implicit low-pass filters.
+    </p>
+    <div class="card-features">
+      <span>causality &amp; properness</span>
+      <span>noise amplification</span>
+      <span>filtered derivative</span>
+      <span>implicit LPFs</span>
+      <span>when it fails</span>
+    </div>
+  </a>
+
+  <a href="ip_controller.html" class="card c-pid">
+    <div class="card-icon">&#x1F39B;&#xFE0F;</div>
+    <span class="card-tag tag-pid">IP &middot; Set-Point Filter &middot; 2-DOF</span>
+    <h2>The IP Controller</h2>
+    <p>
+      Kill overshoot without touching disturbance rejection. Move the
+      proportional term from the error to the feedback path, and the closed-loop
+      zero disappears. Equivalent to a first-order low-pass filter on the
+      reference — and the algebra is exact.
+    </p>
+    <div class="card-features">
+      <span>proportional kick</span>
+      <span>filter equivalence</span>
+      <span>2-DOF architecture</span>
+      <span>bumpless transfer</span>
+      <span>three lines of C</span>
+    </div>
+  </a>
+
+  <a href="lead_lag_compensator_design.html" class="card c-pid">
+    <div class="card-icon">&#x1F4C9;</div>
+    <span class="card-tag tag-pid">Compensator &middot; Bode &middot; Loop Shaping</span>
+    <h2>Lead and Lag Compensators</h2>
+    <p>
+      Shape the Bode plot directly instead of tuning error responses. Place poles
+      and zeros to add phase margin (lead) or boost low-frequency gain (lag) &mdash;
+      the systematic design method that dominated control before LQR. Lead &asymp; PD,
+      lag &asymp; PI, lead-lag &asymp; PID.
+    </p>
+    <div class="card-features">
+      <span>lead &amp; lag TF</span>
+      <span>phase bump formula</span>
+      <span>design procedure</span>
+      <span>Tustin discretisation</span>
+      <span>PID connection</span>
+    </div>
+  </a>
+
+  <a href="bode_integral_waterbed.html" class="card c-pid">
+    <div class="card-icon">&#x1F4A7;</div>
+    <span class="card-tag tag-pid">Bode &middot; Limits &middot; Trade-offs</span>
+    <h2>The Waterbed Effect</h2>
+    <p>
+      Bode's sensitivity integral says you can't cheat physics: reduce error at
+      one frequency and it must increase elsewhere. The single most important
+      theoretical result for understanding why every controller is a compromise.
+    </p>
+    <div class="card-features">
+      <span>Bode integral proof</span>
+      <span>waterbed metaphor</span>
+      <span>RHP poles/zeros</span>
+      <span>design implications</span>
+      <span>PID/LQR/MPC</span>
+    </div>
+  </a>
+
+  <a href="digital_control_sampling.html" class="card c-lqr">
+    <div class="card-icon">&#x23F1;&#xFE0F;</div>
+    <span class="card-tag tag-lqr">s &rarr; z &middot; Tustin &middot; Aliasing</span>
+    <h2>Digital Control &amp; Sampling</h2>
+    <p>
+      All real controllers run in discrete time. What changes when you go from
+      s to z: aliasing, the ZOH, Tustin discretisation, and why a pole at s=&minus;100
+      becomes z&asymp;0.9, not z=0.
+    </p>
+    <div class="card-features">
+      <span>ZOH &amp; aliasing</span>
+      <span>z-transform mapping</span>
+      <span>Euler / Tustin / ZOH</span>
+      <span>w'-transform</span>
+      <span>implementation guide</span>
+    </div>
+  </a>
+
+  <a href="cascaded_control.html" class="card c-pid">
+    <div class="card-icon">&#x1F9F6;</div>
+    <span class="card-tag tag-pid">Nested Loops &middot; Motor Drives &middot; Bandwidth</span>
+    <h2>Cascaded Control Loops</h2>
+    <p>
+      Real motor drives don't use one PID &mdash; they use three nested loops:
+      current (fastest), velocity, and position (slowest). Why cascade works,
+      how to tune each layer, and why this is the standard industrial architecture.
+    </p>
+    <div class="card-features">
+      <span>current/vel/pos cascade</span>
+      <span>bandwidth separation</span>
+      <span>anti-windup per layer</span>
+      <span>inner-loop approximation</span>
+      <span>vs full-state LQR</span>
+    </div>
+  </a>
+
+  <a href="system_identification.html" class="card c-pid">
+    <div class="card-icon">&#x1F4E1;</div>
+    <span class="card-tag tag-pid">ARX &middot; PRBS &middot; Least Squares</span>
+    <h2>System Identification</h2>
+    <p>
+      Every controller needs a model. Where does A, B, C, D come from? From data.
+      ARX, ARMAX, OE structures, PRBS design, least-squares fitting, and the
+      validation tests that keep you honest.
+    </p>
+    <div class="card-features">
+      <span>ARX/ARMAX/OE</span>
+      <span>normal equations</span>
+      <span>PRBS rules of thumb</span>
+      <span>cross-validation</span>
+      <span>d2c conversion</span>
+    </div>
+  </a>
+
+  <a href="observer_design.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9EE;</div>
+    <span class="card-tag tag-lqr">Luenberger &middot; Kalman &middot; Duality</span>
+    <h2>Observer Design</h2>
+    <p>
+      You never measure the full state. The Luenberger observer runs your model
+      in parallel and corrects it with measurements. Kalman filters make it
+      optimal. The separation principle lets you design K and L independently.
+    </p>
+    <div class="card-features">
+      <span>Luenberger structure</span>
+      <span>pole placement 2&ndash;5&times;</span>
+      <span>Kalman optimality</span>
+      <span>duality theorem</span>
+      <span>separation principle</span>
+    </div>
+  </a>
+
+  <a href="sensor_bandwidth_limit.html" class="card c-lqr">
+    <div class="card-icon">&#x1F4E1;</div>
+    <span class="card-tag tag-lqr">Sensor &middot; Bandwidth &middot; Geq(s)</span>
+    <h2>Sensor Bandwidth: The Hard Ceiling</h2>
+    <p>
+      Every controller assumes it sees the truth. A bandlimited sensor introduces
+      a hidden positive feedback loop: G<sub>eq</sub>(s)=GC/(1+GC&middot;(H−1)).
+      Phase margin is the first casualty; the equivalent forward gain diverges
+      as GC→1 above &omega;<sub>s</sub>. If you can&#x27;t measure it, you can&#x27;t control it.
+    </p>
+    <div class="card-features">
+      <span>G<sub>eq</sub> derivation</span>
+      <span>positive feedback</span>
+      <span>phase margin ceiling</span>
+      <span>practical limits table</span>
+      <span>5 mitigations</span>
+    </div>
+  </a>
+
+  <a href="anti_windup.html" class="card c-pid">
+    <div class="card-icon">&#x1F6E1;&#xFE0F;</div>
+    <span class="card-tag tag-pid">Saturation &middot; Clamping &middot; Back-Calculation</span>
+    <h2>Anti-Windup</h2>
+    <p>
+      Every actuator saturates. When your integrator keeps accumulating while
+      the output is clipped, it winds up &mdash; and dumps it all when saturation
+      ends. Clamping, back-calculation, and why MPC doesn't need any of this.
+    </p>
+    <div class="card-features">
+      <span>windup mechanics</span>
+      <span>clamping &amp; conditional</span>
+      <span>back-calculation</span>
+      <span>observer-based AW</span>
+      <span>MPC vs AW</span>
+    </div>
+  </a>
+
+  <a href="gain_scheduling.html" class="card c-lqr">
+    <div class="card-icon">&#x1F4C5;</div>
+    <span class="card-tag tag-lqr">Nonlinear &middot; Interpolation &middot; LPV</span>
+    <h2>Gain Scheduling</h2>
+    <p>
+      Your plant is nonlinear but you only know how to design linear controllers.
+      Design at multiple operating points, interpolate the gains &mdash; and hope.
+      The practical method that ships in every aircraft flight control system.
+    </p>
+    <div class="card-features">
+      <span>scheduling variables</span>
+      <span>grid-point design</span>
+      <span>hidden coupling trap</span>
+      <span>bumpless transfer</span>
+      <span>LPV upgrade path</span>
+    </div>
+  </a>
+
+  <a href="adrc_active_disturbance_rejection.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9EC;</div>
+    <span class="card-tag tag-lqr">ADRC &middot; ESO &middot; Han &middot; Model-Free</span>
+    <h2>ADRC: The Controller That Doesn&#x27;t Need a Model</h2>
+    <p>
+      Jingqing Han&#x27;s radical idea: don&#x27;t model the plant, estimate the
+      <em>gap</em> between the plant and an integrator. The Extended State Observer
+      lumps all unknowns into f(t) and cancels them. Three knobs replace PID&#x27;s
+      dozen. In the voice of Richard Feynman.
+    </p>
+    <div class="card-features">
+      <span>ESO derivation</span>
+      <span>bandwidth tuning</span>
+      <span>PID &rarr; ADRC limit</span>
+      <span>PMSM &amp; F-16 apps</span>
+      <span>20-line C impl</span>
+    </div>
+  </a>
+
+  <a href="adrc_active_disturbance_rejection.zh.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9EC;</div>
+    <span class="card-tag tag-lqr">ADRC &middot; ESO &middot; 中文</span>
+    <h2>自抗扰控制：不需要模型的控制器 (中文)</h2>
+    <p>
+      韩京清的激进思想：不去建模对象，而去估计对象与积分器之间的<em>差距</em>。
+      扩张状态观测器把一切未知量塞进 f(t) 并抵消它。三个旋钮取代 PID 的十几个。
+      以理查德&middot;费曼的口吻写就。
+    </p>
+    <div class="card-features">
+      <span>ESO 推导</span>
+      <span>带宽整定</span>
+      <span>PID &rarr; ADRC 极限</span>
+      <span>PMSM 与 F-16 应用</span>
+      <span>20 行 C 实现</span>
+    </div>
+  </a>
+
+  <a href="h_infinity_robust_control.html" class="card c-lqr">
+    <div class="card-icon">&#x221E;</div>
+    <span class="card-tag tag-lqr">H&infin; &middot; Uncertainty &middot; Mixed Sensitivity</span>
+    <h2>H-Infinity Robust Control</h2>
+    <p>
+      Your model is wrong. LQR optimises for the nominal plant; H&infin; designs
+      for the worst-case plant in an uncertainty set. Shape S, T, and KS with
+      frequency weights &mdash; and get guaranteed robustness margins.
+    </p>
+    <div class="card-features">
+      <span>uncertainty sets</span>
+      <span>S/T/KS shaping</span>
+      <span>weighting functions</span>
+      <span>DGKF solution</span>
+      <span>order reduction</span>
+    </div>
+  </a>
+  <a href="bellman_to_lqr.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9E0;</div>
+    <span class="card-tag tag-lqr">Bellman &middot; Riccati</span>
+    <h2>Bellman to LQR</h2>
+    <p>
+      How a 1950s idea about "optimal remaining paths" leads directly to the
+      Riccati equation. Dynamic programming, the value function ansatz, and
+      why LQR stays quadratic at every step — with a worked 1D example.
+    </p>
+    <div class="card-features">
+      <span>Bellman principle</span>
+      <span>Riccati recurrence</span>
+      <span>CARE / DARE</span>
+      <span>worked 1D example</span>
+    </div>
+  </a>
+
+  <a href="care_vs_dare.html" class="card c-lqr">
+    <div class="card-icon">&#x2696;&#xFE0F;</div>
+    <span class="card-tag tag-lqr">CARE &middot; DARE &middot; Time Domain</span>
+    <h2>CARE vs DARE</h2>
+    <p>
+      Two algebraic Riccati equations, one idea. Why discrete and continuous LQR
+      produce different equations, when to use each, and how the &Delta;t &rarr; 0
+      limit connects them. In practice: use DARE &mdash; all real controllers run
+      on digital hardware.
+    </p>
+    <div class="card-features">
+      <span>DARE</span>
+      <span>CARE</span>
+      <span>gain comparison</span>
+      <span>&Delta;t &rarr; 0 limit</span>
+      <span>practice guidance</span>
+    </div>
+  </a>
+
+
+  <a href="youla_parameterization.html" class="card c-lqr">
+    <div class="card-icon">&#x1F9EC;</div>
+    <span class="card-tag tag-lqr">Youla &middot; Convexity &middot; Meta</span>
+    <h2>Youla Parameterization</h2>
+    <p>
+      One knob, all controllers. Pick any stable Q(s) and you get a stabilizing
+      controller. PID, LQR, H&infin;, MPC &mdash; they're all points in the same convex
+      set, selected by different objectives. The result that turned control design
+      from art into engineering.
+    </p>
+    <div class="card-features">
+      <span>IMC warm-up</span>
+      <span>coprime factorization</span>
+      <span>affine in Q</span>
+      <span>convex optimization</span>
+      <span>bumpless transfer</span>
+    </div>
+  </a>
+  <a href="from_lp_to_qp_to_lqr.html" class="card c-mpc">
+    <div class="card-icon">&#x1F4C8;</div>
+    <span class="card-tag tag-mpc">Optimization &middot; Condensing</span>
+    <h2>From LP to QP to LQR</h2>
+    <p>
+      LP finds the cheapest way. QP prefers small moves. LQR finds the best
+      sequence for a dynamic system. MPC connects them by condensing LQR into
+      a QP at every time step — the computational engine of modern control.
+    </p>
+    <div class="card-features">
+      <span>simplex &amp; interior point</span>
+      <span>condensing</span>
+      <span>QP-MPC bridge</span>
+      <span>robot IK via QP</span>
+    </div>
+  </a>
+
+  <a href="trajectory_tracking_lqr_mpc.html" class="card c-lqr">
+    <div class="card-icon">&#x1F3AF;</div>
+    <span class="card-tag tag-lqr">Tracking &middot; LQR + MPC</span>
+    <h2>Trajectory Tracking with LQR &amp; MPC</h2>
+    <p>
+      Regulation asks "push to zero." Tracking asks "follow this moving target."
+      The feedback gain doesn't change at all — just add a feedforward term that
+      translates the reference into control space.
+    </p>
+    <div class="card-features">
+      <span>feedforward design</span>
+      <span>error coordinates</span>
+      <span>reference trajectory</span>
+      <span>LQR &amp; MPC tracking</span>
+    </div>
+  </a>
+
+  <a href="nonlinear_mpc.html" class="card c-mpc">
+    <div class="card-icon">&#x1F300;</div>
+    <span class="card-tag tag-mpc">Nonlinear &middot; Advanced</span>
+    <h2>Beyond Linearity: Nonlinear MPC</h2>
+    <p>
+      What happens when x_{k+1} = f(x_k, u_k) instead of A x_k + B u_k.
+      DDP, SQP, and the tools that replace Riccati equations when dynamics go
+      nonlinear — a tour of what breaks and how the field has responded.
+    </p>
+    <div class="card-features">
+      <span>DDP / iLQR</span>
+      <span>SQP</span>
+      <span>non-convex cost</span>
+      <span>real-time iteration</span>
+    </div>
+  </a>
+
+  <a href="audio_feedback_vs_control_theory.html" class="card c-zero">
+    <div class="card-icon">&#x1F399;&#xFE0F;</div>
+    <span class="card-tag tag-zero">Audio &middot; Feedback &middot; Bruno Putzeys</span>
+    <h2>Why Audio Amp Design Speaks a Different Language</h2>
+    <p>
+      An audio power amplifier IS a feedback control system. So why do the textbooks,
+      measurements, and tribal disputes look nothing like control theory? The 1970s
+      feedback wars, the THD vs phase margin divide, and what each tribe can learn
+      from the other &mdash; in the voice of Bruno Putzeys.
+    </p>
+    <div class="card-features">
+      <span>feedback wars (Otala/TIM)</span>
+      <span>jargon translation table</span>
+      <span>S(s) = THD reduction factor</span>
+      <span>class D = switching control</span>
+      <span>damping factor myth</span>
+    </div>
+  </a>
+  <a href="audio_feedback_vs_control_theory-zh.html" class="card c-zero">
+    <div class="card-icon">&#x1F399;&#xFE0F;</div>
+    <span class="card-tag tag-zero">&#x97F3;&#x54CD; &middot; &#x53CD;&#x9988; &middot; Bruno Putzeys</span>
+    <h2>&#x4E3A;&#x4EC0;&#x4E48;&#x97F3;&#x54CD;&#x529F;&#x653E;&#x8BBE;&#x8BA1;&#x4E0E;&#x63A7;&#x5236;&#x7406;&#x8BBA;&#x8BF4;&#x7740;&#x4E0D;&#x540C;&#x7684;&#x8BED;&#x8A00;</h2>
+    <p>
+      &#x4E00;&#x53F0;&#x97F3;&#x54CD;&#x529F;&#x653E;&#x5C31;&#x662F;&#x4E00;&#x5957;&#x53CD;&#x9988;&#x63A7;&#x5236;&#x7CFB;&#x7EDF;&#x3002;&#x4E3A;&#x4EC0;&#x4E48;&#x6559;&#x79D1;&#x4E66;&#x3001;&#x6D4B;&#x91CF;&#x65B9;&#x6CD5;&#x548C;&#x90E8;&#x843D;&#x4E89;&#x7AEF;&#x770B;&#x8D77;&#x6765;&#x548C;&#x63A7;&#x5236;&#x7406;&#x8BBA;&#x5B8C;&#x5168;&#x4E0D;&#x540C;&#xFF1F;1970 &#x5E74;&#x4EE3;&#x7684;&#x53CD;&#x9988;&#x6218;&#x4E89;&#x3001;THD vs &#x76F8;&#x4F4D;&#x88D5;&#x5EA6;&#x7684;&#x6D4B;&#x91CF;&#x9E3F;&#x6C9F;&#xFF0C;&#x4EE5;&#x53CA;&#x4E24;&#x4E2A;&#x90E8;&#x843D;&#x80FD;&#x4ECE;&#x5BF9;&#x65B9;&#x5B66;&#x5230;&#x4EC0;&#x4E48;&#x2014;&#x2014;&#x4EE5; Bruno Putzeys &#x7684;&#x53E3;&#x543B;&#x5199;&#x6210;&#x3002;
+    </p>
+    <div class="card-features">
+      <span>&#x53CD;&#x9988;&#x6218;&#x4E89; (Otala/TIM)</span>
+      <span>&#x672F;&#x8BED;&#x5BF9;&#x7167;&#x8868;</span>
+      <span>S(s) = &#x5931;&#x771F;&#x964D;&#x4F4E;&#x56E0;&#x5B50;</span>
+      <span>D &#x7C7B; = &#x5F00;&#x5173;&#x63A7;&#x5236;</span>
+      <span>&#x963B;&#x5C3C;&#x7CFB;&#x6570;&#x7684;&#x8FF7;&#x601D;</span>
+    </div>
+  </a>
+
+</div>
+
+<div class="cards" style="padding-top:0">
+  <a href="The%20Century%20of%20Feedback%20-%20A%20History%20of%20Control%20Theory.html" class="card" style="border-left: 2px solid var(--accent);">
+    <div class="card-icon" style="font-size:0.75rem;color:var(--accent);letter-spacing:0.05em;text-transform:uppercase;margin-bottom:4px;">&#x1F3A7; Podcast</div>
+    <span class="card-tag tag-lqr">50 min &middot; English</span>
+    <h2>The Century of Feedback</h2>
+    <p>
+      A deep-dive podcast tracing the 250-year evolution of feedback control &mdash;
+      from James Watt's flyballs through Maxwell, the PID pioneers, the Space Race
+      LQR revolution, to SpaceX rocket-landing QP-MPC. Stories of the inventors, their
+      spark ideas, and the historical forces that drove each generation's answer.
+    </p>
+    <div class="card-features">
+      <span>Watt &amp; Maxwell</span>
+      <span>Sperry &amp; Minorsky</span>
+      <span>Ziegler &amp; Nichols</span>
+      <span>Bellman &amp; Pontryagin</span>
+      <span>Kalman &amp; Apollo</span>
+      <span>Richalet &amp; Cutler</span>
+      <span>Mayne &amp; QP-MPC</span>
+    </div>
+  </a>
+  <a href="The%20Century%20of%20Feedback%20-%20A%20History%20of%20Control%20Theory-zh.html" class="card" style="border-left: 2px solid var(--pink);">
+    <div class="card-icon" style="font-size:0.75rem;color:var(--pink);letter-spacing:0.05em;text-transform:uppercase;margin-bottom:4px;">&#x1F3A7; 播客</div>
+    <span class="card-tag tag-zero">50 分钟 &middot; 中文</span>
+    <h2>反馈的世纪：控制理论演化史</h2>
+    <p>
+      追溯反馈控制二百五十年的演化史——从瓦特的飞球到SpaceX的火箭着陆。
+      每位发明家的故事，每个思想的火花，串联成一个完整的工程史诗。中文版。
+    </p>
+    <div class="card-features">
+      <span>瓦特 &amp; 麦克斯韦</span>
+      <span>斯佩里 &amp; 米诺尔斯基</span>
+      <span>齐格勒 &amp; 尼科尔斯</span>
+      <span>贝尔曼 &amp; 庞特里亚金</span>
+      <span>卡尔曼 &amp; 阿波罗</span>
+      <span>理查莱 &amp; 卡特勒</span>
+      <span>梅恩 &amp; QP-MPC</span>
+    </div>
+  </a>
+</div>
+
+<footer>
+  <a href="https://github.com/TonyInvent/Controllers-from-PID-to-QP_MPC">github.com/TonyInvent/Controllers-from-PID-to-QP_MPC</a>
+  <br>
+  Podcast: <a href="Servo%20Motor%20controllers%20from%20PID,%20LQR%20to%20QP-MPC.html">Servo Motor Controllers (EN)</a>
+  &nbsp;&middot;&nbsp;
+  <a href="Servo%20Motor%20controllers%20from%20PID,%20LQR%20to%20QP-MPC-zh.html">伺服电机控制器 (中文)</a>
+  &nbsp;&middot;&nbsp;
+  <a href="The%20Century%20of%20Feedback%20-%20A%20History%20of%20Control%20Theory.html">The Century of Feedback (EN)</a>
+  &nbsp;&middot;&nbsp;
+  <a href="The%20Century%20of%20Feedback%20-%20A%20History%20of%20Control%20Theory-zh.html">反馈的世纪 (中文)</a>
+</footer>
+
+</body>
+</html>

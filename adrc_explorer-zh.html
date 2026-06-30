@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADRC 与 PID 对比探索器</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f0f1a; --surface: #1a1a2e; --surface2: #222240; --border: #333360;
+  --text: #d0d0e0; --text-dim: #8888aa; --accent: #4cc9f0; --accent2: #06d6a0;
+  --warn: #f72585; --orange: #f77f00; --gold: #ffd166; --violet: #b388ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+}
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); overflow: hidden; }
+.app { display: grid; grid-template-columns: 310px 1fr; grid-template-rows: 48px 1fr 1fr auto;
+       grid-template-areas: "header header" "sidebar main" "sidebar main" "sidebar insight";
+       height: 100vh; gap: 1px; background: var(--border); }
+.header { grid-area: header; background: var(--surface); display: flex; align-items: center;
+          padding: 0 20px; gap: 10px; font-size: 15px; font-weight: 600; }
+.header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.sidebar { grid-area: sidebar; background: var(--surface); overflow-y: auto; padding: 14px;
+           display: flex; flex-direction: column; gap: 10px; }
+.main { grid-area: main; display: flex; flex-direction: column; gap: 1px; background: var(--border); min-height: 0; }
+.plot-box { flex: 1; position: relative; background: var(--surface); min-height: 0; }
+.plot-box canvas { width: 100%; height: 100%; display: block; }
+.plot-label { position: absolute; top: 8px; left: 14px; font-size: 11px; color: var(--text-dim);
+              letter-spacing: 0.5px; pointer-events: none; z-index: 2; }
+.insight { grid-area: insight; background: var(--surface2); padding: 10px 20px; font-size: 13px;
+           color: var(--text-dim); display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.section-title { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-dim); margin-bottom: 4px; }
+.param-group { background: var(--surface2); border-radius: 8px; padding: 10px 12px; }
+.param-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+.param-row label { font-size: 11px; width: 42px; flex-shrink: 0; color: var(--text-dim); }
+.param-row input[type="range"] { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.param-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; cursor: pointer; background: var(--accent); border: 2px solid var(--surface); }
+.param-row .val { width: 44px; text-align: right; font-size: 11px; font-family: var(--mono); color: var(--accent); flex-shrink: 0; }
+.param-row select { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; font-family: var(--font); font-size: 11px; outline: none; }
+.readout { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.readout .item { background: var(--surface2); border-radius: 5px; padding: 6px 7px; text-align: center; }
+.readout .item .rv { font-size: 0.95rem; font-weight: 700; font-family: var(--mono); }
+.readout .item .rl { font-size: 8px; color: var(--text-dim); text-transform: uppercase; }
+
+@media (max-width: 800px) {
+  html, body { height: auto; overflow: auto; }
+  .app { grid-template-columns: 1fr; grid-template-rows: auto; grid-template-areas: "header" "sidebar" "main" "insight"; height: auto; }
+  .plot-box { height: min(50vw, 320px); min-height: 220px; }
+  .param-row input[type="range"] { height: 6px; min-height: 28px; }
+  .param-row input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header"><div class="dot"></div>ADRC 与 PID 对比探索器 — 同一被控对象，两种控制器，一个扰动</div>
+
+  <div class="sidebar">
+    <div class="param-group">
+      <div class="section-title">被控对象 — 二阶  G(s) = b<sub>0</sub> / (s² + 2&zeta;&omega;<sub>n</sub>s + &omega;<sub>n</sub>²)</div>
+      <div class="param-row">
+        <label>&omega;<sub>n</sub></label>
+        <input type="range" id="wn" min="0.5" max="20" step="0.5" value="2">
+        <span class="val" id="wnVal">2</span>
+      </div>
+      <div class="param-row">
+        <label>&zeta;</label>
+        <input type="range" id="zeta" min="0.05" max="2" step="0.05" value="0.7">
+        <span class="val" id="zetaVal">0.70</span>
+      </div>
+    </div>
+
+    <div class="param-group">
+      <div class="section-title">扰动</div>
+      <div class="param-row">
+        <label>类型</label>
+        <select id="distType">
+          <option value="step">t=1s 阶跃</option>
+          <option value="sine">正弦 5 rad/s</option>
+          <option value="ramp" selected>斜坡 + 阶跃</option>
+          <option value="pulse">脉冲序列</option>
+        </select>
+      </div>
+      <div class="param-row">
+        <label>幅值</label>
+        <input type="range" id="distAmp" min="5" max="80" step="1" value="30">
+        <span class="val" id="distAmpVal">30</span>
+      </div>
+      <div class="param-row">
+        <label>参数漂移</label>
+        <input type="range" id="paramShift" min="0" max="80" step="1" value="0">
+        <span class="val" id="paramShiftVal">0%</span>
+      </div>
+    </div>
+
+    <div class="param-group">
+      <div class="section-title">ADRC — 3 个旋钮：&omega;<sub>c</sub>、&omega;<sub>o</sub>、b<sub>0</sub></div>
+      <div class="param-row">
+        <label>&omega;<sub>c</sub></label>
+        <input type="range" id="wc" min="2" max="60" step="1" value="4">
+        <span class="val" id="wcVal">15</span>
+      </div>
+      <div class="param-row">
+        <label>&omega;<sub>o</sub></label>
+        <input type="range" id="wo" min="5" max="200" step="5" value="20">
+        <span class="val" id="woVal">60</span>
+      </div>
+      <div class="param-row">
+        <label>b<sub>0</sub></label>
+        <input type="range" id="b0adrc" min="1" max="400" step="5" value="4">
+        <span class="val" id="b0adrcVal">100</span>
+      </div>
+    </div>
+
+    <div class="param-group">
+      <div class="section-title">PID 整定</div>
+      <div class="param-row">
+        <label>K<sub>p</sub></label>
+        <input type="range" id="kp" min="1" max="40" step="0.5" value="6">
+        <span class="val" id="kpVal">8</span>
+      </div>
+      <div class="param-row">
+        <label>K<sub>d</sub></label>
+        <input type="range" id="kd" min="0" max="10" step="0.1" value="1">
+        <span class="val" id="kdVal">1.5</span>
+      </div>
+      <div class="param-row">
+        <label>K<sub>i</sub></label>
+        <input type="range" id="ki" min="0" max="80" step="1" value="8">
+        <span class="val" id="kiVal">20</span>
+      </div>
+    </div>
+
+    <div class="readout">
+      <div class="item"><div class="rv" id="adrcISE" style="color:var(--accent2)">—</div><div class="rl">ADRC ISE</div></div>
+      <div class="item"><div class="rv" id="pidISE" style="color:var(--warn)">—</div><div class="rl">PID ISE</div></div>
+      <div class="item"><div class="rv" id="adrcPeak" style="color:var(--accent2)">—</div><div class="rl">ADRC max|u|</div></div>
+      <div class="item"><div class="rv" id="pidPeak" style="color:var(--warn)">—</div><div class="rl">PID max|u|</div></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="plot-box" id="plotOutput">
+      <div class="plot-label">输出 y(t) — <span style="color:#06d6a0">ADRC</span> 对比 <span style="color:#f72585">PID</span></div>
+      <canvas id="canvasOutput"></canvas>
+    </div>
+    <div class="plot-box" id="plotDisturbance">
+      <div class="plot-label">扰动 — 真实 d(t) 对比 ADRC 估计 f̂(t)</div>
+      <canvas id="canvasDist"></canvas>
+    </div>
+    <div class="plot-box" id="plotControl">
+      <div class="plot-label">控制信号 u(t)</div>
+      <canvas id="canvasControl"></canvas>
+    </div>
+  </div>
+
+  <div class="insight" id="insightBar">
+    <span>💡</span> <span id="insightText">两个控制器都针对标称被控对象整定。ADRC 估计并抵消扰动；PID 依赖其积分器。</span>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const canvasOutput = $('canvasOutput'), canvasDist = $('canvasDist'), canvasControl = $('canvasControl');
+const ctxOut = canvasOutput.getContext('2d'), ctxDist = canvasDist.getContext('2d'), ctxCtrl = canvasControl.getContext('2d');
+
+// ===================== Simulation =====================
+function simulate(tEnd, nPts) {
+  const wn = parseFloat($('wn').value);
+  const zeta = parseFloat($('zeta').value);
+  const b0_plant = wn * wn;  // true plant: G(s) = ωn²/(s²+2ζωns+ωn²)
+  const b0_adrc = parseFloat($('b0adrc').value); // ADRC's estimate of input gain
+  const distType = $('distType').value;
+  const distAmp = parseFloat($('distAmp').value);
+  const paramShift = parseFloat($('paramShift').value) / 100; // fraction
+  const wc = parseFloat($('wc').value);
+  const wo = parseFloat($('wo').value);
+  const Kp = parseFloat($('kp').value);
+  const Kd = parseFloat($('kd').value);
+  const Ki = parseFloat($('ki').value);
+
+  const dt = tEnd / (nPts - 1);
+  const t = new Array(nPts).fill(0);
+  for (let i = 0; i < nPts; i++) t[i] = i * dt;
+
+  // True plant parameters (shifted at paramShift time)
+  const shiftTime = 1.5;
+  function plantParams(tv) {
+    if (tv < shiftTime) return { wn, zeta };
+    const factor = 1 + paramShift;
+    return { wn: wn * Math.sqrt(factor), zeta: zeta / Math.sqrt(factor) };
+  }
+
+  // Disturbance
+  function d(tv) {
+    if (distType === 'step') return tv >= 1 ? distAmp : 0;
+    if (distType === 'sine') return tv >= 0.5 ? distAmp * Math.sin(5 * tv) : 0;
+    if (distType === 'ramp') {
+      if (tv < 1) return 0;
+      if (tv < 3) return distAmp * (tv - 1) / 2;
+      return distAmp;
+    }
+    if (distType === 'pulse') {
+      const phase = (tv % 2);
+      return phase < 0.4 ? distAmp : 0;
+    }
+    return 0;
+  }
+
+  // ====== ADRC (2nd-order ESO) ======
+  const z_adrc = [0, 0, 0]; // z1=ŷ, z2=ẏ̂, z3=f̂
+  const yADRC = new Array(nPts).fill(0);
+  const uADRC = new Array(nPts).fill(0);
+  const fHat = new Array(nPts).fill(0);
+  const fTrue = new Array(nPts).fill(0);
+  const y1_adrc = [0, 0]; // plant state: y, ẏ
+  // ESO gains: binomial(3,i) * wo^i = 3*wo, 3*wo², wo³
+  const l1 = 3*wo, l2 = 3*wo*wo, l3 = wo*wo*wo;
+  // Control gains: binomial(2,i-1) * wc^(3-i) = wc², 2*wc
+  const k1 = wc*wc, k2 = 2*wc;
+
+  for (let k = 0; k < nPts; k++) {
+    const tv = t[k];
+    const ref = 1;
+
+    // ADRC control — uses latest ESO estimates
+    const u_adrc = (k1*(ref - z_adrc[0]) - k2*z_adrc[1] - z_adrc[2]) / b0_adrc;
+    const u_adrc_clamped = Math.max(-30, Math.min(30, u_adrc));
+    uADRC[k] = u_adrc_clamped;
+
+    // True total disturbance (for display only)
+    const pp = plantParams(tv);
+    const a0 = pp.wn*pp.wn, a1 = 2*pp.zeta*pp.wn;
+    fTrue[k] = -(a1*y1_adrc[1] + a0*y1_adrc[0]) + d(tv);
+    fHat[k] = z_adrc[2];
+
+    // Integrate plant forward with sub-stepping (plant dynamics are stiff)
+    for (let s = 0; s < 5; s++) {
+      const dtF = dt/5;
+      const dy1 = y1_adrc[1];
+      const dy2 = -a1*y1_adrc[1] - a0*y1_adrc[0] + b0_plant*u_adrc_clamped + d(tv + s*dtF);
+      y1_adrc[0] += dy1 * dtF;
+      y1_adrc[1] += dy2 * dtF;
+    }
+    yADRC[k] = y1_adrc[0];
+
+    // ESO update — RK4 for numerical stability at high ωo.
+    // The measurement y1_adrc[0] is held constant (digital sample-and-hold).
+    const e_eso = y1_adrc[0] - z_adrc[0];
+    const esoSub = 4;  // RK4 stages
+    const dtESO = dt / esoSub;
+    for (let s = 0; s < esoSub; s++) {
+      function esoDot(z) {
+        const ee = y1_adrc[0] - z[0];
+        return [
+          z[1] + l1*ee,
+          z[2] + b0_adrc*u_adrc_clamped + l2*ee,
+          l3*ee
+        ];
+      }
+      const k1 = esoDot(z_adrc);
+      const z2_ = [z_adrc[0]+0.5*dtESO*k1[0], z_adrc[1]+0.5*dtESO*k1[1], z_adrc[2]+0.5*dtESO*k1[2]];
+      const k2 = esoDot(z2_);
+      const z3_ = [z_adrc[0]+0.5*dtESO*k2[0], z_adrc[1]+0.5*dtESO*k2[1], z_adrc[2]+0.5*dtESO*k2[2]];
+      const k3 = esoDot(z3_);
+      const z4_ = [z_adrc[0]+dtESO*k3[0], z_adrc[1]+dtESO*k3[1], z_adrc[2]+dtESO*k3[2]];
+      const k4 = esoDot(z4_);
+      z_adrc[0] += (dtESO/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]);
+      z_adrc[1] += (dtESO/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]);
+      z_adrc[2] += (dtESO/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2]);
+    }
+  }
+
+  // ====== PID (with derivative-on-measurement + anti-windup + derivative LPF) ======
+  const yPID = new Array(nPts).fill(0);
+  const uPID = new Array(nPts).fill(0);
+  const y1_pid = [0, 0]; // plant state
+  let integ = 0;
+  let derivFilt = 0; // filtered derivative
+  const tauF = 0.01; // derivative LPF time constant
+  const Tt = Math.sqrt(1/(Ki+1e-6)); // anti-windup tracking time constant
+
+  for (let k = 0; k < nPts; k++) {
+    const tv = t[k];
+    const ref = 1;
+    const e = ref - y1_pid[0];
+
+    // PID
+    const pTerm = Kp * e;
+    // Derivative-on-measurement: use the velocity state directly (−Kd·ẏ)
+    // then low-pass filter to suppress noise.  No finite-difference needed.
+    const dRaw = -Kd * y1_pid[1];  // velocity is the 2nd plant state
+    const dTerm = derivFilt;       // filtered derivative from previous step
+    const iTerm = integ;
+
+    let u_pid = pTerm + dTerm + iTerm;
+
+    // Clamp + anti-windup
+    const u_max = 30, u_min = -30;
+    const u_pid_clamped = Math.max(u_min, Math.min(u_max, u_pid));
+    uPID[k] = u_pid_clamped;
+
+    // Back-calculation anti-windup
+    if (k < nPts - 1) {
+      integ += (Ki*e - (u_pid - u_pid_clamped)/Tt) * dt;
+      derivFilt += ((Kd*dRaw - derivFilt) / tauF) * dt;
+    }
+
+    // Integrate plant with PID control
+    const pp = plantParams(tv);
+    const a0 = pp.wn*pp.wn, a1 = 2*pp.zeta*pp.wn;
+    for (let s = 0; s < 5; s++) {
+      const dtF = dt/5;
+      const dy1 = y1_pid[1];
+      const dy2 = -a1*y1_pid[1] - a0*y1_pid[0] + b0_plant*u_pid_clamped + d(tv + s*dtF);
+      y1_pid[0] += dy1 * dtF;
+      y1_pid[1] += dy2 * dtF;
+    }
+    yPID[k] = y1_pid[0];
+  }
+
+  // ====== Metrics ======
+  let iseADRC = 0, isePID = 0;
+  let peakU_ADRC = 0, peakU_PID = 0;
+  for (let k = 0; k < nPts; k++) {
+    const eA = 1 - yADRC[k], eP = 1 - yPID[k];
+    iseADRC += eA*eA * dt;
+    isePID += eP*eP * dt;
+    peakU_ADRC = Math.max(peakU_ADRC, Math.abs(uADRC[k]));
+    peakU_PID = Math.max(peakU_PID, Math.abs(uPID[k]));
+  }
+
+  return { t, yADRC, yPID, uADRC, uPID, fHat, fTrue, d: t.map(d),
+    iseADRC, isePID, peakU_ADRC, peakU_PID };
+}
+
+// ===================== Canvas helpers =====================
+function resizeCanvas(canvas, container) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = container.getBoundingClientRect();
+  const w = rect.width, h = rect.height;
+  if (canvas.width !== w*dpr || canvas.height !== h*dpr) {
+    canvas.width = w*dpr; canvas.height = h*dpr;
+    canvas.style.width = w+'px'; canvas.style.height = h+'px';
+  }
+  return { w, h, dpr };
+}
+
+function drawLinePlot(canvasId, containerId, traces, yLabel, opts) {
+  const container = $(containerId);
+  const canvas = $(canvasId);
+  const { w, h, dpr } = resizeCanvas(canvas, container);
+  const ctx = canvas.getContext('2d');
+
+  opts = opts || {};
+  const tMax = opts.tMax || 6;
+  const yMin = opts.yMin !== undefined ? opts.yMin : -0.5;
+  const yMax = opts.yMax !== undefined ? opts.yMax : 2;
+  const m = { top: 26, right: 16, bottom: 32, left: 48 };
+
+  ctx.save(); ctx.scale(dpr, dpr);
+  const pw = w - m.left - m.right, ph = h - m.top - m.bottom;
+  function tx(tv) { return m.left + (tv/tMax)*pw; }
+  function ty(yv) { return m.top + ph - ((yv-yMin)/(yMax-yMin))*ph; }
+
+  ctx.fillStyle = '#1a1a2e'; ctx.fillRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = '#2a2a48'; ctx.lineWidth = 0.5;
+  for (let tv = 0; tv <= tMax; tv += 1) {
+    ctx.beginPath(); ctx.moveTo(tx(tv), m.top); ctx.lineTo(tx(tv), m.top+ph); ctx.stroke();
+  }
+  // y=1 dashed
+  if (yMin < 1 && yMax > 1) {
+    ctx.strokeStyle = '#444466'; ctx.lineWidth = 1; ctx.setLineDash([4,6]);
+    ctx.beginPath(); ctx.moveTo(m.left, ty(1)); ctx.lineTo(m.left+pw, ty(1)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Axes
+  ctx.strokeStyle = '#555577'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(m.left, m.top); ctx.lineTo(m.left, m.top+ph); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(m.left, m.top+ph); ctx.lineTo(m.left+pw, m.top+ph); ctx.stroke();
+
+  // Traces
+  for (const trace of traces) {
+    ctx.strokeStyle = trace.color; ctx.lineWidth = trace.lw || 2;
+    if (trace.glow) { ctx.shadowColor = trace.color; ctx.shadowBlur = 2; }
+    if (trace.dash) ctx.setLineDash(trace.dash);
+    ctx.beginPath();
+    for (let i = 0; i < trace.t.length; i++) {
+      const sx = tx(trace.t[i]), sy = ty(Math.max(yMin, Math.min(yMax, trace.y[i])));
+      i===0 ? ctx.moveTo(sx,sy) : ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0; ctx.setLineDash([]);
+  }
+
+  // Labels
+  ctx.fillStyle = '#8888aa'; ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+  ctx.textAlign = 'center';
+  for (let tv = 0; tv <= tMax; tv += 1) ctx.fillText(tv, tx(tv), m.top+ph+14);
+  ctx.fillText('时间 [s]', m.left+pw/2, m.top+ph+28);
+
+  // Legend
+  if (opts.legend) {
+    let ly = m.top + 8;
+    for (const item of opts.legend) {
+      ctx.fillStyle = item.color; ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = 'left';
+      ctx.fillText(item.label, m.left+6, ly);
+      ly += 14;
+    }
+  }
+
+  ctx.restore();
+}
+
+// ===================== Update =====================
+function updateAll() {
+  const tEnd = 6, nPts = 600;
+  const sim = simulate(tEnd, nPts);
+
+  // Readouts
+  $('wnVal').textContent = parseFloat($('wn').value).toFixed(1);
+  $('zetaVal').textContent = parseFloat($('zeta').value).toFixed(2);
+  $('distAmpVal').textContent = parseFloat($('distAmp').value);
+  $('paramShiftVal').textContent = parseFloat($('paramShift').value)+'%';
+  $('wcVal').textContent = parseFloat($('wc').value);
+  $('woVal').textContent = parseFloat($('wo').value);
+  $('b0adrcVal').textContent = parseFloat($('b0adrc').value);
+  $('kpVal').textContent = parseFloat($('kp').value).toFixed(1);
+  $('kdVal').textContent = parseFloat($('kd').value).toFixed(1);
+  $('kiVal').textContent = parseFloat($('ki').value);
+
+  $('adrcISE').textContent = sim.iseADRC.toFixed(3);
+  $('pidISE').textContent = sim.isePID.toFixed(3);
+  $('adrcPeak').textContent = sim.peakU_ADRC.toFixed(1);
+  $('pidPeak').textContent = sim.peakU_PID.toFixed(1);
+
+  // Color the better one
+  $('adrcISE').style.color = sim.iseADRC < sim.isePID ? 'var(--accent2)' : 'var(--text-dim)';
+  $('pidISE').style.color = sim.isePID < sim.iseADRC ? 'var(--warn)' : 'var(--text-dim)';
+  $('adrcPeak').style.color = sim.peakU_ADRC < sim.peakU_PID ? 'var(--accent2)' : 'var(--text-dim)';
+  $('pidPeak').style.color = sim.peakU_PID < sim.peakU_ADRC ? 'var(--warn)' : 'var(--text-dim)';
+
+  // Output plot
+  drawLinePlot('canvasOutput', 'plotOutput', [
+    { t: sim.t, y: sim.yADRC, color: '#06d6a0', lw: 2.5, glow: true },
+    { t: sim.t, y: sim.yPID, color: '#f72585', lw: 2, glow: true },
+  ], 'y(t)', {
+    tMax: tEnd, yMin: -0.3, yMax: 1.8,
+    legend: [
+      { color: '#06d6a0', label: '— ADRC' },
+      { color: '#f72585', label: '— PID' },
+    ]
+  });
+
+  // Disturbance plot
+  drawLinePlot('canvasDist', 'plotDisturbance', [
+    { t: sim.t, y: sim.fTrue, color: '#8b949e', lw: 1.5 },
+    { t: sim.t, y: sim.fHat, color: '#ffd166', lw: 2, glow: true },
+  ], 'f(t)', {
+    tMax: tEnd, yMin: -40, yMax: 40,
+    legend: [
+      { color: '#8b949e', label: '— 真实 f(t)' },
+      { color: '#ffd166', label: '— ADRC 估计 f̂(t)' },
+    ]
+  });
+
+  // Control plot
+  drawLinePlot('canvasControl', 'plotControl', [
+    { t: sim.t, y: sim.uADRC, color: '#06d6a0', lw: 2, glow: true },
+    { t: sim.t, y: sim.uPID, color: '#f72585', lw: 2, glow: true },
+  ], 'u(t)', {
+    tMax: tEnd, yMin: -35, yMax: 35,
+    legend: [
+      { color: '#06d6a0', label: '— ADRC u(t)' },
+      { color: '#f72585', label: '— PID u(t)' },
+    ]
+  });
+
+  // Insight
+  const msgs = [];
+  if (sim.iseADRC < sim.isePID * 0.7) {
+    msgs.push('ADRC 跟踪明显更好 — 其扩张状态观测器 (ESO) 估计出扰动并在输出偏离之前将其抵消。');
+  } else if (sim.isePID < sim.iseADRC * 0.7) {
+    msgs.push('PID 在此场景占优 — 积分器足以应对该扰动。ADRC 可能整定过度。');
+  } else {
+    msgs.push('ADRC 与 PID 在此场景表现相当。试着增大扰动幅值或加入参数漂移。');
+  }
+  const paramShift = parseFloat($('paramShift').value);
+  if (paramShift > 30) {
+    msgs.push(`参数漂移 ${paramShift}%：PID 是针对旧被控对象整定的 — 性能下降。ADRC 把漂移当作总扰动 (total disturbance) f 的一部分，自动适应。`);
+  }
+  if (parseFloat($('distAmp').value) > 50) {
+    msgs.push('大扰动：PID 积分器可能积分饱和。ADRC 直接估计并抵消，不会累积。');
+  }
+  $('insightText').textContent = msgs.join(' · ');
+}
+
+// ===================== Events =====================
+['wn','zeta','distAmp','paramShift','wc','wo','b0adrc','kp','kd','ki'].forEach(id => {
+  $(id).addEventListener('input', updateAll);
+});
+$('distType').addEventListener('change', updateAll);
+
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(updateAll, 100); });
+updateAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IP 控制器：通过移动比例项消除超调</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="index.html">&larr; Back to simulators</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# IP 控制器：通过移动比例项消除超调
+
+**给 PI 控制器的参考输入加上一个一阶低通滤波器，你就得到了一个 IP 控制器。这不是近似——而是精确等价。该滤波器抵消了引起"比例冲击"（proportional kick）的闭环零点，把一个跳变的阶跃响应变成平滑响应，同时丝毫不触动扰动抑制性能。**
+
+---
+
+## 1. 问题所在：比例冲击
+
+在标准 PI 控制器中，误差为 $E(s) = R(s) - Y(s)$——即参考减去反馈。控制输出为：
+
+$$U(s) = \left(K_p + \frac{K_i}{s}\right) E(s) = K_p(R(s) - Y(s)) + \frac{K_i}{s}(R(s) - Y(s))$$
+### 1.1 推导闭环传递函数
+
+推导过程沿着信号在反馈回路中的流动展开。先定义各信号（为简洁起见略去 $(s)$）：
+
+- $R$：参考指令
+- $Y$：被控对象输出（反馈）
+- $E = R - Y$：跟踪误差
+- $U$：控制器输出（控制量）
+- $C$：控制器传递函数
+- $P$：被控对象传递函数
+
+**第 1 步——被控对象方程。** 输出是被控对象对控制信号的响应：
+
+$$Y = P \cdot U$$
+
+**第 2 步——控制器方程。** 控制信号是控制器对误差的响应：
+
+$$U = C \cdot E$$
+
+代入第 1 步：
+
+$$Y = P \cdot C \cdot E$$
+
+**第 3 步——误差定义。** 反馈控制将误差定义为参考减输出：$E = R - Y$。代入：
+
+$$Y = P \cdot C \cdot (R - Y)$$
+
+**第 4 步——归并 $Y$ 项。** 展开并把所有 $Y$ 项归到一侧：
+
+$$Y = P C R - P C Y \quad\Rightarrow\quad Y + P C Y = P C R \quad\Rightarrow\quad Y(1 + P C) = P C R$$
+
+**第 5 步——通用反馈公式。** 两边同除以 $(1 + PC)$：
+
+$$T(s) = \frac{Y(s)}{R(s)} = \frac{P(s) C(s)}{1 + P(s) C(s)}$$
+
+这是经典控制中最重要的一个公式。每一个线性 SISO 反馈系统——PID、LQR、H∞——都归约为这一结构。
+
+### 1.2 代入 PI 控制器
+
+PI 控制器的拉普拉斯形式为：
+
+$$C(s) = K_p + \frac{K_i}{s} = \frac{K_p s + K_i}{s}$$
+
+代入通用反馈公式：
+
+$$T_{PI}(s) = \frac{P(s) \cdot \frac{K_p s + K_i}{s}}{1 + P(s) \cdot \frac{K_p s + K_i}{s}}$$
+
+**消去嵌套分式。** 分子分母同乘以 $s$：
+
+- 分子：$P(s) \cdot (K_p s + K_i)$
+- 分母：$s \cdot 1 + s \cdot \left[P(s) \frac{K_p s + K_i}{s}\right] = s + P(s)(K_p s + K_i)$
+
+结果：
+
+$$T_{PI}(s) = \frac{Y(s)}{R(s)} = \frac{P(s)(K_p s + K_i)}{s + P(s)(K_p s + K_i)}$$
+
+### 1.3 零点显现出来
+
+看分子：$K_p s + K_i$。其中 $K_p s$ 项是一个**闭环零点**。当参考 $R(s)$ 发生阶跃时，$s R(s)$ 会产生一个类似冲激的分量。比例增益 $K_p$ 放大了瞬时误差，制造出一个控制尖峰——这就是**比例冲击**（proportional kick）。其结果就是超调。
+这不是调参失败，而是结构性的问题。零点被固化在 PI 拓扑里，因为比例项是通过同一个误差信号同时作用于参考*和*反馈的。
+
+---
+
+## 2. IP 控制器：把比例项与参考解耦
+
+IP（积分-比例，Integral-Proportional）控制器用一处结构性的改动——只改一行——就修复了这个问题：
+
+| | PI | IP |
+|---|---|---|
+| **积分** | $K_i \int e\,dt$ | $K_i \int e\,dt$ |
+| **比例** | $K_p e$ | $-K_p y$ |
+| **微分** | （同样模式） | （同样模式） |
+
+比例项只作用于**反馈**，而不是误差。积分器仍然作用于误差（以消除稳态误差）。控制律为：
+
+$$U(s) = \frac{K_i}{s}(R(s) - Y(s)) - K_p Y(s)$$
+
+推导闭环传递函数：
+
+$$T_{IP}(s) = \frac{Y(s)}{R(s)} = \frac{P(s) K_i}{s + P(s)(K_p s + K_i)}$$
+
+对比 $T_{PI}$ 与 $T_{IP}$：
+
+| | 分子 | 分母 |
+|---|---|---|
+| **PI** | $P(s)(K_p s + K_i)$ | $s + P(s)(K_p s + K_i)$ |
+| **IP** | $P(s) K_i$ | $s + P(s)(K_p s + K_i)$ |
+
+**两者的分母完全相同。** 特征方程、极点位置以及扰动抑制特性都保持不变。唯一的区别在于：分子失去了 $K_p s$ 这个零点。阶跃响应从超调变为单调上升——稳定裕度相同、刚度相同、超调（overshoot）为零。
+
+---
+
+## 3. 滤波器等价性：PI + 低通 = IP
+
+下面这个结果让这件事不仅仅是一个"接线技巧"。
+
+假设你无法修改控制器内部——PI 结构已经固化在固件里。这时你可以在参考输入端放一个滤波器 $F(s)$：$R^*(s) = F(s) R(s)$。被滤波后的参考进入一个标准 PI 控制器。那么什么样的 $F(s)$ 能让整个系统与 IP 完全一致？
+
+令"被滤波的 PI"闭环等于 IP 闭环：
+
+$$F(s) \cdot T_{PI}(s) = T_{IP}(s)$$
+
+代入传递函数：
+
+$$F(s) \cdot \frac{P(s)(K_p s + K_i)}{s + P(s)(K_p s + K_i)} = \frac{P(s) K_i}{s + P(s)(K_p s + K_i)}$$
+
+约去公共分母与 $P(s)$：
+
+$$F(s)(K_p s + K_i) = K_i$$
+
+解出 $F(s)$：
+
+$$F(s) = \frac{K_i}{K_p s + K_i} = \frac{1}{\frac{K_p}{K_i} s + 1}$$
+
+**$F(s)$ 是一个一阶低通滤波器**，时间常数为 $\tau = K_p / K_i$——恰好等于 PI 控制器的积分时间常数 $T_i$。截止频率为：$\omega_c = K_i / K_p$。
+
+这是精确的，不是近似。没有泰勒展开，没有"足够接近"。代数运算完美地约去了。
+
+---
+
+## 4. 为什么从外部做这件事，而不是重写控制器？
+
+如果 IP 对阶跃响应更好，为什么不直接把它写进代码？
+
+### 4.1 封闭系统
+
+商用伺服驱动器、电机控制器和 PLC 功能块出厂时带有固定的 PID/PI 结构。你无法修改其固件。但你*可以*在参考信号进入控制器之前对它进行滤波。一个一阶 IIR 滤波器每个采样周期只需两次乘加运算——基本上是免费的。
+
+### 4.2 二自由度（2-DOF）设计
+
+滤波器等价性揭示了一种二自由度（2-DOF）架构：
+
+```
+    r ──→ [F(s)] ──→ [PI] ──→ u ──→ [P(s)] ──→ y
+                      ↑                         │
+                      └─────────────────────────┘
+```
+
+现在你有了两个独立的旋钮：
+
+1. **PI 增益 $(K_p, K_i)$**——调它们来获得扰动抑制。可以调得很激进。高刚度、快速的负载恢复。超调交给滤波器去处理。
+
+2. **滤波器 $F(s)$**——设 $\tau = K_p/K_i$ 即可获得与 IP 等价的平滑跟踪。或者有意把 $\tau$ 设得更长以获得更柔和的启动。或者在可以接受超调的激进机动期间把它设为 1（旁路）。又或者对它进行增益调度——精细定位时用紧的滤波器，大幅度摆动时用松的滤波器。
+
+这就是**伺服性能与调节性能的独立整定**——正是二自由度控制的核心承诺。PI + 滤波器架构在不改动一行控制器代码的情况下实现了它。
+
+### 4.3 无扰切换
+
+在"激进 PI"和"平滑 IP"行为之间切换，只不过是改一个滤波器参数。无需切换增益，无需复位积分器，没有暂态。改变 $\tau$，响应形状就平滑地改变。这在多模态系统中很重要（粗对准 → 精定位、速度控制 → 力矩控制）。
+
+---
+
+## 5. D 项怎么办？
+
+扩展到完整的 PID：IPD（或称 I-PD）控制器把比例项**和**微分项**都**移到反馈路径上：
+
+$$U(s) = \frac{K_i}{s}(R(s) - Y(s)) - K_p Y(s) - K_d s Y(s)$$
+
+微分作用于反馈这一模式避免了"微分冲击"（derivative kick）——它和比例冲击是同一类问题，但更严重，因为对阶跃求微分会产生一个无穷大的尖峰（理论上是一个 delta 函数，实际中受速率限制而饱和）。
+
+完整 PID 的滤波器等价性略有不同：
+
+$$F(s) = \frac{K_i}{K_d s^2 + K_p s + K_i}$$
+
+这是一个二阶低通滤波器。同样的原理依然成立：分子中的 $K_p$ 和 $K_d$ 制造了零点；滤波器把它们抵消掉。
+
+---
+
+## 6. 滤波器截止频率与调参的关系
+
+滤波器的截止频率 $\omega_c = K_i / K_p$ 是从 PI 增益中浮现出来的。这给出一条设计规则：
+
+| 如果你把 PI 调成…… | 那么 $K_p/K_i$ 是…… | 滤波器截止频率是…… |
+|---|---|---|
+| **快 / 激进** | 小 $T_i$ | 高——滤波很少，保住速度 |
+| **慢 / 保守** | 大 $T_i$ | 低——重度滤波，但你本来就调慢了 |
+| **Ziegler-Nichols** | $T_i \approx 0.85\,T_u$ | 大约 $1.18/T_u$——适中的滤波 |
+
+如果你从 PI 增益推导滤波器，它就会自动适配。先调 $K_p$ 和 $K_i$ 以获得扰动抑制，再计算 $\tau = K_p/K_i$ 用于参考滤波器。滤波器永远不需要单独整定。
+
+---
+
+## 7. 实现：三行代码
+
+在离散时间（采样周期 $T_s$）下，一阶低通滤波器就是一个指数移动平均：
+
+```c
+// PI controller (unchanged)
+error = reference_filtered - measurement;
+integral += Ki * Ts * error;
+u = Kp * error + integral;   // standard PI
+
+// Reference filter (added — two lines)
+alpha = Ts / (Kp/Ki + Ts);   // or precompute
+reference_filtered = alpha * reference + (1 - alpha) * reference_filtered;
+```
+
+如果 $K_p/K_i$ 在线变化（自适应整定），就在同一周期内更新 `alpha`。滤波器状态已经是有效的——它正在跟踪当前的滤波值，这个值具有物理意义。
+
+---
+
+## 8. 滤波器做不到的事
+
+滤波器等价性有一些值得了解的局限：
+
+| 顾虑 | 解答 |
+|---|---|
+| **滤波器会拖慢扰动抑制吗？** | 不会。滤波器在参考路径上。扰动从被控对象的输入或输出进入——它们完全绕过了滤波器。PI 回路以全带宽看到扰动。 |
+| **滤波器会给回路内部增加相位滞后吗？** | 不会。滤波器在反馈回路之外。回路增益、相位裕度和增益裕度都保持不变。 |
+| **这对非线性被控对象适用吗？** | 推导假设了线性，但其*架构*（比例作用于反馈、积分作用于误差）对任何被控对象都成立。滤波器等价性对线性被控对象是精确的；对非线性被控对象，它仍然是正确的结构——只是不会是一个精确的代数恒等式。 |
+| **测量噪声怎么办？** | IP 与被滤波的 PI 具有和标准 PI 完全相同的噪声特性。两种情况下比例项都作用于 $y$（在 PI 中它作用于 $r-y$，但噪声无论如何都是通过 $y$ 进来的）。没有区别。 |
+
+---
+
+## 9. 与本项目的联系
+
+IP 控制器处在本仓库若干条线索的交汇点上：
+
+| 文档 | 联系 |
+|---|---|
+| `zero_effect_explorer.html` | 比例冲击是一种**零点效应**——闭环传递函数中的一个左半平面（LHP）零点，它以超调为代价加快了响应。IP 移除了这个零点。零点效应模拟器让你能精确地看到，在 $s = -K_i/K_p$ 处加上或移除一个零点时会发生什么。 |
+| `core_problems_controller_design.md` | 问题 9（多目标权衡）：IP 是对"速度 vs 超调"权衡的一种结构性解法。你不再需要在单一的 $K_p$ 上折中，而是两者兼得——既有激进的扰动抑制，*又有*平滑的跟踪。 |
+| `youla_parameterization.md` | PI → IP 的过渡是 Youla 参数化的一个特例：你选择了一个不同的 $Q(s)$，把零点从补灵敏度函数中移除。这个 2-DOF 结构正是 IMC 架构在某个特定 $Q$ 选择下的形式。 |
+| `trajectory_tracking_lqr_mpc.md` | LQR 跟踪加入了一个前馈项 $u_{\text{ff}} = K_r r$，它把参考翻译到控制空间。IP 滤波器 $F(s)$ 是一种*动态*前馈——它塑造的是参考*如何*进入回路，而不仅仅是对它做缩放。 |
+| `servo_motor_pid.html` | PID 模拟器的抗积分饱和（anti-windup）处理饱和问题。IP + 滤波器又加了一层：即便在饱和之前，参考也被整形过，以避免激发那个引起超调的零点。 |
+
+### 更深层的模式
+
+PI → IP 的过渡是本项目中一个反复出现的主题的一个实例：**能分离的就分离**。PI 通过单一误差信号把跟踪和调节耦合在一起。IP 把它们解耦——比例用于调节，积分用于跟踪。MPC 进一步解耦——约束、预测和优化各有自己的机制。从 PI 到 IP 到 2-DOF 再到 MPC 的演进，是一条*解耦*的演进路线——把那些原本捆在一起的关注点逐一拆开。
+
+---
+
+## 10. 历史注记
+
+IP 控制器源自 20 世纪 80 至 90 年代的工业运动控制，尤其是在日本。安川（Yaskawa）、三菱（Mitsubishi）和发那科（Fanuc）的伺服驱动器在标准 PI 之外，把"I-P 控制"作为一个配置选项提供。日文文档中常用"I-P"（而非"IP"）这一写法，以避免与"Intellectual Property"（知识产权）混淆。
+
+输入滤波器等价性更早就为实践者所知，但在学术文献中被正式表述出来要归功于：
+
+- **Han, J.** (1995). The PID controller with set-point filter. *Control Engineering (Chinese)*. ——韩京清关于 ADRC 的工作正是从同一个观察出发：把比例项从参考上移开。
+- **Åström, K.J. & Hägglund, T.** (1995). *PID Controllers: Theory, Design, and Tuning.* ISA. ——第 3.4 节讲述了设定值加权（set-point weighting）作为一种 2-DOF 参数化，而 IP（在他们的记号中即 $\beta = 0$）是其极端情形。
+
+设定值加权（set-point weighting）的表述将这一思想推广了：
+
+$$U(s) = K_p(\beta R(s) - Y(s)) + \frac{K_i}{s}(R(s) - Y(s))$$
+
+- $\beta = 1$ → 标准 PI（比例作用于全误差）
+- $\beta = 0$ → IP（比例只作用于反馈）
+- $0 < \beta < 1$ → 部分设定值加权（有一些超调，上升时间更快）
+
+滤波器等价性 $F(s) = 1/((K_p/K_i)s + 1)$ 正是 $\beta = 0$，外加积分器所提供的低通滤波器动态。
+
+---
+
+## 11. 延伸阅读
+
+- **Åström, K.J. & Hägglund, T.** (2006). *Advanced PID Control.* ISA. ——第 4 章讲设定值加权与 2-DOF 结构；权威参考。
+- **Ellis, G.** (2012). *Control System Design Guide*, 4th ed. Butterworth-Heinemann. ——第 8 章在运动系统的背景下讲述 IP 控制；偏重工程实践。
+- **Visioli, A.** (2006). *Practical PID Control.* Springer. ——第 2 章讲设定值滤波（set-point filter）；包含滤波器时间常数的整定规则。
+- **Han, J.** (2009). "From PID to Active Disturbance Rejection Control." *IEEE Trans. Industrial Electronics*, 56(3), 900–906. ——梳理了从 PID 经设定值滤波到 ADRC 的思想脉络。
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>增益调度（gain scheduling）：真正能落地的非线性处理实用之道</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="index.html">&larr; Back to simulators</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# 增益调度（gain scheduling）：真正能落地的非线性处理实用之道
+
+**你面对一个非线性被控对象。你会设计线性控制器。教科书告诉你这是个难题——李雅普诺夫函数、非线性观测器、反步法（backstepping），一应俱全。但工业界几十年来一直在交付增益调度（gain scheduling）控制器，而它的思想朴素得令人解除戒备：在许多工作点（operating point）上分别设计一个线性控制器，然后插值（interpolation）。这就是增益调度。它在一般情况下没有稳定性保证。它可能以丑陋的方式失效。然而它驾驭着飞机、控制着化学反应器、操纵着导弹——因为当调度变量（scheduling variable）变化得足够慢时，它运行得非常出色。本文解释何时、为何以及如何使用它。**
+
+---
+
+## 1. 根本性的失配
+
+你为如下被控对象设计了一个线性控制器
+
+$$\dot{x} = A x + B u, \qquad y = C x$$
+
+设计过程是严谨的。你配置了极点。你求解了一个 LQR 问题。你得到了一个增益矩阵 $K$，使得 $u = -Kx$ 镇定了闭环系统。裕度健康。阶跃响应堪称教科书范例。
+
+然后你把它实现在真实被控对象上，在某个工作状态下，执行机构饱和了，或者响应变得软弱无力，或者——更糟——它发生了振荡。发生了什么？
+
+真实的被控对象不是线性的。它是
+
+$$\dot{x} = f(x, u), \qquad y = h(x)$$
+
+你在设计中使用的矩阵 $A$，实际上是 $\partial f / \partial x$ 在某一个点处求得的值。这个 $A$ 会随着工作点的移动而改变。在某个 $A$ 处设计的线性控制器，可能无法在不同的 $A$ 处镇定系统，更谈不上良好的性能。
+
+这就是控制理论的根本张力：**我们对线性系统拥有一套完整而优美的理论，而真实世界是非线性的。** 增益调度是一座务实的桥梁：与其用一个线性控制器，不如设计许多个，每个在不同工作点附近有效，然后在它们之间切换。
+
+---
+
+## 2. 方法
+
+### 2.1 选择一个调度变量
+
+第一步是选择一个**调度变量（scheduling variable）** $\rho$——一个可测量的量，用以参数化工作点。常见选择：
+
+| 领域 | 调度变量 | 原因 |
+|--------|-------------------|-----|
+| 飞机俯仰控制 | 空速 / 动压 | 气动系数随 $V$ 变化 |
+| 化学反应器 | 温度或浓度 | 反应速率遵循阿伦尼乌斯定律——随 $T$ 指数变化 |
+| 机械臂 | 关节角 | 惯量矩阵取决于构型 |
+| 汽车发动机 | 转速 + 进气歧管压力 | 发动机动态在转矩曲线上各处不同 |
+| pH 控制 | pH 本身（滴定曲线） | 过程增益在中性附近变化达数个数量级 |
+
+调度变量必须**可实时测量**。如果你测不到它，就无法据它调度。
+
+### 2.2 在网格点上设计控制器
+
+选取一组工作点的网格 $\rho_1, \rho_2, \ldots, \rho_N$。在每个 $\rho_i$ 处，对被控对象线性化：
+
+$$A_i = \left.\frac{\partial f}{\partial x}\right|_{\rho_i}, \qquad B_i = \left.\frac{\partial f}{\partial u}\right|_{\rho_i}$$
+
+在每个点处设计一个线性控制器 $K_i$。你可以使用任何方法——LQR、极点配置、H∞、PID 整定——只要每个 $K_i$ 都能镇定 $\rho_i$ 处线性化后的被控对象并满足指标要求。
+
+如果你使用状态反馈，$K_i$ 是一个增益矩阵：$u = -K_i\,x$。如果你使用基于观测器的控制器，你会得到一个带有状态 $x_c$ 以及矩阵 $A_{c,i}, B_{c,i}, C_{c,i}, D_{c,i}$ 的动态控制器。
+
+### 2.3 插值
+
+运行时，测量 $\rho$，并将控制器表示为 $\rho$ 的函数：
+
+$$K(\rho) = \sum_{i=1}^{N} w_i(\rho) \, K_i$$
+
+其中 $w_i(\rho)$ 是插值权重——通常在相邻网格点之间分段线性，或采用如高斯径向基这样的光滑函数。控制器随 $\rho$ 变化而更新：增益此时成为工作点的函数。
+
+就是这样。这就是增益调度。在各点设计线性控制器、插值、部署。
+
+### 2.4 工程实例——它在真实产品中是什么样子
+
+**ODrive 张紧轮控制（非对称负载）。** ODrive 电机控制器对张紧轮使用增益调度——所谓张紧轮，是对皮带、丝线或卷材施加受控张力的滚轮。问题在于：电机上的负载转矩取决于它是顺着重力和皮带张力*拉*还是逆着它们*拉*。在一个方向上，电机要克服张力；在另一个方向上，张力*帮助*电机。有效被控对象增益——产生给定加速度需要多少转矩——是方向相关的。一组为"向上拉"工况整定的 PID 增益，在"向下拉"时会过冲或振荡，因为当张力在帮忙时，同样的控制信号会产生更大的加速度。
+
+ODrive 的解决办法：两组增益，按速度指令（或测得的负载转矩）的符号进行调度。当电机反向时，控制器切换增益组。这是最简单的增益调度——一个恰好有两个工作点的二值切换。没有插值，只是一个带无扰切换（bumpless transfer）逻辑的干净过渡。同样的模式出现在任何负载非对称的应用中：起重机的提升与下放、机械臂关节顺重力与逆重力工作、以及张力在一个方向上使被控对象变刚的绳驱机构。
+
+**飞机俯仰控制（经典范例）。** 飞机的俯仰动态取决于空速 $V$ 和高度（空气密度 $\rho_{\text{air}}$）。短周期模态中的气动系数在整个飞行包线上变化达 3–5 倍。在低速高空，操纵舵面权限很小；在高速低空，它们咬合得很猛。单一的俯仰角速率反馈增益要么在高速时危险地激进，要么在低速时危险地迟钝。标准方案——在每架电传飞机中都采用——是按动压 $\bar{q} = \frac{1}{2}\rho_{\text{air}} V^2$ 和马赫数进行增益调度。调度变量由皮托-静压系统直接测量，网格覆盖整个飞行包线，插值在马赫数-高度断点之间分段线性。例如，F-16 的飞控系统在 50 多个网格点上进行调度。
+
+**机械臂在各关节角下。** 机械臂每个关节处的有效惯量取决于*所有其他*关节的构型。当臂伸展开时，肘部电机看到的反射惯量很大；当臂收拢时，同一电机看到的惯量很小。一个在伸展构型下整定的 PID 回路，在臂收拢时会振荡（被控对象增益实际上增大了——同样的转矩对应更小的惯量）。按关节角进行增益调度即可解决：在每个构型处，计算（或在标定时测量）惯量矩阵，控制器增益便成为关节角向量的函数。对于一个 6 轴臂，这意味着一个 6 维的调度变量——完整地网格化是不切实际的。实践中，只对 1–2 个主导关节角进行调度。
+
+**pH 中和（增益的极端变化）。** 溶液 pH 作为所加试剂量的函数，遵循一条滴定曲线：远离中性时几乎水平，而在 pH 7 附近几乎垂直。*过程增益*——每单位试剂加入引起的 pH 变化——在很小的 pH 范围内可变化 100–1000 倍。一个在 pH 6 整定的 PID 控制器，在 pH 7 时会激进 100 倍（巨大过冲），在 pH 5 时会迟钝 100 倍（永远到不了设定点）。按测得的 pH 本身（或按在线估计的滴定曲线斜率）进行增益调度，是在全量程上获得可接受控制的唯一办法。这是极端情形：调度变量就是被控变量本身，增益变化达数个数量级，错误的增益要么产生剧烈振荡，要么导致完全不动作。
+
+**汽车发动机管理。** 内燃机的空燃比动态强烈依赖于转速和进气歧管压力。发动机控制单元（ECU）包含一个二维增益调度表——一张以（转速，进气歧管压力）为索引的 PID 增益表——具有 16×16 或 32×32 个网格点。这张表在测功机上标定时填充：工程师扫描转速和负载，在每个工作点整定一个 PI(D) 控制器，并将增益写入 ECU 内存。没有插值公式，没有增益调度理论——只是一张由标定工程师用笔记本电脑建立的查找表。它是增益调度最粗糙的形式，而它存在于路上每一辆车里。
+
+| 应用 | 调度变量 | 网格 | 增益变化 | 不调度时如何失效 |
+|------------|-------------------|------|---------------|-------------------------------------|
+| ODrive 张紧轮 | 速度符号（2 状态） | 2 点 | ~2–5× | 一个方向振荡，另一个方向迟钝 |
+| 飞机俯仰 | 动压 + 马赫数 | ~50 点 | ~3–5× | 高速时激进，低速时无响应 |
+| 机械臂 | 关节角（1–2 个主导） | ~5–10 点 | ~3–10× | 收拢时振荡，伸展时缓慢 |
+| pH 控制 | 测得的 pH | ~10–20 点 | **100–1000×** | 要么剧烈振荡，要么完全无响应 |
+| 发动机 ECU | 转速 + 进气歧管压力 | 16×16 网格 | ~2–5× | 怠速差、迟滞、排放合规不达标 |
+
+---
+
+## 3. 它何时有效
+
+增益调度在一个特定条件成立时有效：**调度变量相对于闭环带宽变化得足够慢。**
+
+为什么？因为"线性时不变（LTI）"假设是每一种线性设计方法的根基。当 $\rho$ 变化缓慢时，被控对象参数缓慢漂移，于是在每个瞬间，为当前 $\rho$ 设计的控制器所看到的被控对象近似为 LTI。冻结参数分析（frozen-parameter analysis）——把 $\rho$ 当作常数、设计、然后让它变化——是有效的。
+
+这一"缓慢变化"条件被形式化为**时间尺度分离原理（time-scale separation principle）**：
+
+$$\dot{\rho} \ll \omega_c \, \Delta\rho$$
+
+其中 $\omega_c$ 是闭环带宽，$\Delta\rho$ 是被控对象动态发生明显变化所跨越的范围。用文字说：调度变量在闭环动态的时间尺度上应当变化甚微。
+
+实践中，这意味着：
+
+- **飞机飞行控制**：高度在数十秒尺度上变化；俯仰回路带宽约 5 rad/s。有效。
+- **化学反应器温度控制**：热动态很慢（分钟级）；按缓慢变化的浓度进行调度。有效。
+- **导弹在急速俯冲中的俯仰轴控制**：动压可在两秒内变化 4 倍。冻结参数假设失效。你需要更强的手段。
+
+### 启发式检查清单
+
+在部署增益调度之前，问问：
+
+1. 我能否准确且无延迟地测量调度变量？
+2. 调度变量是否捕捉到了非线性的主要来源？
+3. 它相对于我的闭环动态是否变化缓慢？
+4. 我是否在足够多的网格点上设计了控制器以覆盖整个工作包线？
+
+如果这四个问题的答案都是"是"，增益调度很可能会奏效。
+
+---
+
+## 4. 它何时失效
+
+增益调度有两种被充分理解的失效模式，了解它们是一个能够交付的系统与一个永远走不出实验室的系统之间的分水岭。
+
+### 4.1 快速变化：冻结参数假设破裂
+
+当 $\rho$ 变化迅速时，时刻 $t$ 处的被控对象无法被 $\rho(t)$ 处的线性化很好地近似。闭环特征值实时迁移，而每个冻结设计点的稳定性对时变系统的稳定性什么也说明不了。
+
+经典反例：取两个稳定的线性系统 $A_1$ 和 $A_2$。在它们之间切换得足够快，切换系统就可能不稳定。这就是**切换系统（switched systems）**问题，也正是增益调度不保证稳定性的原因。
+
+**例子**：一个机械臂甩动着沉重的负载。随着负载旋转，每个关节处的有效惯量发生变化。如果臂运动缓慢，按关节角进行增益调度是有效的。如果臂高速运动，一个控制周期内的惯量变化就很显著，为"旧"惯量设计的控制器正把错误的增益施加于"新"被控对象。结果：跟踪误差骤增、过冲、潜在不稳定。
+
+### 4.2 隐藏耦合项：“线性化不等于系统”问题
+
+当你对 $\dot{x} = f(x, u)$ 线性化时，你得到 $\dot{x} = A x + B u$。但真实系统还包含**对调度变量变化呈线性**的项——这些项是耦合在调度动态与被控对象动态之间引入的。
+
+具体地：假设被控对象依赖于 $\rho$，而 $\rho$ 本身具有动态 $\dot{\rho} = g(x, \rho)$。围绕一个工作点线性化给出：
+
+$$\begin{bmatrix} \dot{\tilde{x}} \\ \dot{\tilde{\rho}} \end{bmatrix} = \begin{bmatrix} A & A_{x\rho} \\ A_{\rho x} & A_{\rho} \end{bmatrix} \begin{bmatrix} \tilde{x} \\ \tilde{\rho} \end{bmatrix} + \begin{bmatrix} B \\ 0 \end{bmatrix} \tilde{u}$$
+
+标准的增益调度设计忽略了非对角块 $A_{x\rho}$ 和 $A_{\rho x}$。它为冻结的 $\rho$ 值设计控制器，仿佛 $A$ 就是全部。那些非对角项代表了**隐藏耦合**——存在于真实非线性系统中、却对冻结参数设计不可见的反馈路径。
+
+当这些耦合很显著时，即便 $\rho$ 变化缓慢，闭环也可能振荡或失稳。冻结参数设计看到的是一个稳定系统；真实的耦合系统看到的却是一个完全不同的特征值结构。
+
+---
+
+## 5. 隐藏耦合：为什么不能只对增益插值
+
+这里是增益调度中最常见的错误，而它微妙到至今仍有论文专门讨论它。
+
+假设你在每个网格点设计了一个动态输出反馈控制器：
+
+$$\dot{x}_c = A_{c,i}\, x_c + B_{c,i}\, y, \qquad u = C_{c,i}\, x_c + D_{c,i}\, y$$
+
+运行时，你测量 $\rho$，并需要"位于 $\rho$ 处的控制器"。自然（也是错误）的做法是：
+
+$$u = C_c(\rho)\, x_c + D_c(\rho)\, y$$
+
+其中 $C_c(\rho)$ 和 $D_c(\rho)$ 由网格插值而来。这是错的，因为**控制器状态 $x_c$ 是由旧 $\rho$ 的动态产生的。** 状态 $x_c$ 只在产生它的那个控制器内部才有意义。当你改变 $\dot{x}_c = A_{c}(\rho)\,x_c + B_c(\rho)\,y$ 时，旧的 $x_c$ 此刻正被馈入一个不同的动力系统。
+
+数学上正确的做法：一个增益调度控制器是一个**变参数动力系统（parameter-varying dynamical system）**，你要对全部四个矩阵插值：
+
+$$\dot{x}_c = A_c(\rho)\, x_c + B_c(\rho)\, y$$
+$$u = C_c(\rho)\, x_c + D_c(\rho)\, y$$
+
+但即便这样仍有问题：当 $\rho$ 不连续（或快速）变化时，$x_c$ 是在*旧* $A_c$ 下演化的，而现在它正被*新* $A_c$ 驱动。控制器状态不一致。这就是**控制器状态失配（controller state mismatch）**问题。
+
+### 正确的修正：插值控制器，而不只是增益
+
+现代实践（Apkarian & Gahinet, 1995）直接把控制器表述为一个 LPV 系统：从一开始就将 $A_c(\rho), B_c(\rho), C_c(\rho), D_c(\rho)$ 设计为 $\rho$ 的光滑函数。这个控制器不是"在各点设计、再插值"——而是"直接设计这些函数"。这就把我们引向了 LPV 控制，稍后即将讨论。
+
+对于静态状态反馈（$u = -K(\rho)\,x$），这个问题不会出现，因为没有控制器状态可供失配。这正是状态反馈成为增益调度最常见形式的原因之一——它绕开了整个控制器状态插值的麻烦。
+
+---
+
+## 6. LPV 控制：理论上的升级
+
+线性变参数（LPV，Linear Parameter-Varying）控制是增益调度长大后想成为的样子。这一思想由 Apkarian、Gahinet、Becker 和 Packard 于 1990 年代提出，核心是把调度变量 $\rho$ 当作一个**被测参数**，它线性地进入被控对象描述：
+
+$$\dot{x} = A(\rho)\,x + B(\rho)\,u, \qquad y = C(\rho)\,x + D(\rho)\,u$$
+
+其中 $A(\rho), B(\rho), C(\rho), D(\rho)$ 是 $\rho$ 的**仿射**（或有理）函数，$\rho(t)$ 实时可测但其未来轨迹未知。所求的控制器同样依赖于参数：
+
+$$\dot{x}_c = A_c(\rho)\,x_c + B_c(\rho)\,y, \qquad u = C_c(\rho)\,x_c + D_c(\rho)\,y$$
+
+综合（synthesis）问题是：找到 $A_c(\rho), B_c(\rho), C_c(\rho), D_c(\rho)$，使得闭环对 $\rho(t)$ 的所有容许轨迹都二次稳定（quadratically stable）并满足一个 $H_\infty$ 性能界。
+
+关键结论：在温和的条件下（仿射依赖、$\dot{\rho}$ 有界），这个问题归结为求解一组有限的**线性矩阵不等式（LMI，Linear Matrix Inequalities）**——可被高效求解的凸优化问题。其解是一个*保证稳定、保证性能*的增益调度控制器。
+
+### LPV 与经典增益调度对比
+
+| 经典增益调度 | LPV 控制 |
+|--------------------------|-------------|
+| 在离散点上设计 | 一次性设计整个依赖参数的控制器 |
+| 设计后插值 | 控制器从一开始就在 $\rho$ 上光滑 |
+| 点与点之间无稳定性保证 | 在整个参数范围上保证二次稳定 |
+| 对 $\dot{\rho}$ 无保证 | 可纳入 $\dot{\rho}$ 的速率界 |
+| 易于实现，易于解释 | 需要 LMI 求解器与凸优化专业知识 |
+| 在大多数工业应用中落地 | 在航空航天中日益常用（如 F-16、导弹自动驾驶仪） |
+
+LPV 表述还直接解决了隐藏耦合问题：综合过程考虑了完整的依赖参数的闭环动态，包括非对角块在内。约束 $|\dot{\rho}| \leq \nu$ 的速率界参数 $\nu$，把时间尺度分离条件从含糊其辞变为定量明确。
+
+---
+
+## 7. 无扰切换（bumpless transfer）：无瞬态的切换
+
+即便增益调度在稳态下有效，**切换的那一瞬间**也可能注入瞬态。如果在切换时刻新控制器的输出与旧控制器的输出有显著差异，被控对象就会看到一个阶跃——而阶跃会激发动态。
+
+### 7.1 问题
+
+考虑两个控制器 $K_1$ 和 $K_2$，二者都处于反馈中：
+
+$$u_1 = K_1(s) \cdot e, \qquad u_2 = K_2(s) \cdot e$$
+
+在切换瞬间 $t_s$，控制信号从 $u_1(t_s)$ 跳变到 $u_2(t_s)$。如果 $K_1$ 与 $K_2$ 对同一误差产生不同的输出，被控对象就会看到一个不连续。对于具有弱阻尼模态的系统，这可能触发需要数秒才能平息的振荡。
+
+这就是**无扰切换（bumpless transfer）**问题，而它并非增益调度独有——它影响任何控制器切换方案（手动↔自动切换、冗余控制器故障切换等等）。
+
+### 7.2 解决办法：让非活动控制器跟踪
+
+标准做法是让所有控制器持续运行，但只有其中一个的输出被路由到被控对象。每个非活动控制器接收与活动控制器相同的误差信号。与其让非活动控制器的状态漂移，不如**强制其输出跟踪活动控制器的输出**：
+
+对于带积分作用的控制器，最简单的做法是：
+
+- 活动控制器 $K_i$ 驱动被控对象：$u = u_i$
+- 非活动控制器 $K_j$ 正常运行其动态，但其积分器状态被**重置或调整**，使其输出 $u_j$ 等于 $u_i$
+- 当切换到 $K_j$ 时，不会有跳变：$u_j$ 已经等于当前的 $u$
+
+带积分器的状态空间控制器的实现：
+
+$$\dot{x}_c = A_c x_c + B_c y, \qquad u = C_c x_c + D_c y$$
+
+非活动控制器的跟踪模式替换了积分器更新：
+
+$$\dot{x}_{c,\text{int}} = K_{\text{track}} \, (u_{\text{active}} - u_{\text{inactive}})$$
+
+其中 $K_{\text{track}}$ 是一个跟踪增益（通常为主导闭环极点的 5–10 倍）。它在无需手动重置状态的情况下，把非活动控制器的输出驱向活动控制器的输出。
+
+### 7.3 对参考信号进行调理
+
+另一种（也更优雅的）做法：**调理参考信号**，而非控制器状态。把活动控制器的输出作为伪参考反馈给非活动控制器：
+
+$$r_{\text{inactive}} = y + \frac{u_{\text{active}}}{K_{\text{DC}}}$$
+
+其中 $K_{\text{DC}}$ 是从误差到控制的直流增益。非活动控制器"看到"一个能解释当前控制信号的参考，于是其输出自然匹配。这是许多商用 PID 模块采用的做法（即"跟踪模式"或"PV 跟踪"功能）。
+
+---
+
+## 8. 增益调度 vs. MPC vs. 非线性 MPC
+
+增益调度、线性 MPC 和非线性 MPC 构成了一个复杂度——以及实现成本——的层级：
+
+| 特性 | 增益调度 | 线性 MPC | 非线性 MPC |
+|---------|----------------|------------|---------------|
+| 被控对象模型 | 各点处的线性化 | 单一线性模型 | 完整非线性 $f(x,u)$ |
+| 控制器 | 插值的线性增益 | 在线 QP 求解 | 在线非线性优化 |
+| 稳定性保证 | 无（启发式） | 有（终端代价 + 约束） | 有（结构相同，更难验证） |
+| 处理约束 | 否 | 是（输入 + 状态界） | 是（非线性约束） |
+| 计算成本 | 查表 + 乘法 | QP（~ms） | NLP（~10–100 ms） |
+| 处理快速动态 | 是（无在线求解） | 取决于 QP 速度 | 通常太慢 |
+| 处理预览（未来参考） | 否 | 是 | 是 |
+
+### 核心区别
+
+**增益调度在时间上是无记忆的。** 在每个瞬间，它只问"$\rho$ 是多少？"然后查出增益。它不向前看。它不规划。
+
+**MPC 是预测性的。** 在每个瞬间，它用一个模型求解一个有限时域优化。它规划出一条未来控制的轨迹，实施其中第一个，然后重复。
+
+**增益调度与线性 MPC 可以结合：** 用增益调度处理被控对象的非线性，用 MPC 处理约束和预览。调度后的模型 $A(\rho), B(\rho)$ 被用于 MPC 预测内部——这称为 **LPV-MPC** 或 **调度 MPC（scheduled MPC）**。
+
+**非线性 MPC** 直接使用完整非线性模型 $f(x,u)$，在每一步求解一个非凸优化。它完全取代了增益调度——非线性由模型处理，而非靠插值。代价是：计算成本，以及非凸优化可能收敛到局部极小值。
+
+你何时该用增益调度，何时该用 NMPC？
+
+| 情形 | 推荐 |
+|-----------|---------------|
+| 被控对象非线性温和、可由测得的 $\rho$ 预测 | 增益调度 |
+| 非线性强，但调度变量变化缓慢 | 增益调度（+ 无扰切换） |
+| 快速动态 + 输入/状态约束 | 带增益调度模型的线性 MPC |
+| 真正的非线性行为，无法用插值捕捉 | NMPC（如果你有计算预算） |
+| 安全攸关，必须证明稳定性 | LPV 控制（LMI）或带严格稳定性分析的 NMPC |
+
+务实的现实是：**增益调度落地的产品远远多于 NMPC 将会落地的产品。** 它简单、可预测，且不需要在线优化器。对于工业界 90% 的非线性控制问题，增益调度是正确答案——不是因为它在理论上更优越，而是因为它有效、且能交付。
+
+---
+
+## 9. 与本项目的联系
+
+| 文档 | 增益调度的联系 |
+|-----|------------------------------|
+| `nonlinear_mpc.md` | NMPC 直接通过模型处理非线性。增益调度则靠插值处理。权衡在于：NMPC 需要在线非线性优化；增益调度只需查表。NMPC 完全取代调度——只要你负担得起计算开销。 |
+| `core_problems_controller_design.md` | 问题 #5（非线性）正是增益调度所应对的。问题 #1（纯延迟）、#3（饱和）和 #4（不确定性）与增益调度相互作用——同时应对它们正是 LPV-MPC 的用武之地。 |
+| `servo_motor_pid.html` | 伺服电机的转矩常数和摩擦会随温度和转速变化。按温度或速度进行增益调度，可使 PID 性能在整个工作范围内保持平直。这是最简单的形式：一张以调度变量为索引的 PID 增益表。 |
+| `lqr_explorer.html` | 增益调度 LQR 中的每个设计点都恰好运用了 LQR 机制：在每个 $\rho_i$ 处求解黎卡提（Riccati）方程，得到 $K_i$，再插值。LQR 探索器展示了在一个工作点会发生什么；增益调度则把许多个点串联起来。 |
+| `lead_lag_compensator_design.md` | 超前-滞后补偿器也可以增益调度——超前的中心频率 $\omega_{\max}$ 以及滞后的零/极点比可以是调度变量的函数。这在电力电子中尤为常见，那里变换器的穿越频率取决于线路和负载。 |
+| `from_lp_to_qp_to_lqr.md` | MPC 内部的 QP 可以使用调度后的预测模型 $A(\rho), B(\rho)$，从而得到调度 MPC。LP → QP → LQR 的递进讲的是在一个工作点上处理约束；增益调度把这一点延伸到整个工作包线。 |
+
+---
+
+## 10. 延伸阅读
+
+**从这里开始——权威综述：**
+- Rugh, W.J. & Shamma, J.S. (2000). "Research on gain scheduling." *Automatica*, 36(10), 1401–1425. — 经典综述。涵盖历史、隐藏耦合问题、冻结参数分析以及 LPV 联系。若只读一篇关于增益调度的论文，就读这篇。
+
+**LPV 综合参考文献：**
+- Apkarian, P. & Gahinet, P. (1995). "A convex characterization of gain-scheduled H∞ controllers." *IEEE Trans. Automatic Control*, 40(5), 853–864. — 使 LPV 综合变得切实可行的论文。证明了 H∞ 增益调度可归结为一组有限的 LMI。
+- Apkarian, P., Gahinet, P., & Becker, G. (1995). "Self-scheduled H∞ control of linear parameter-varying systems: a design example." *Automatica*, 31(9), 1251–1261. — 导弹自动驾驶仪设计实例。展示了该方法在一个现实的航空航天问题上奏效。
+
+**无扰切换问题：**
+- Graebe, S.F. & Ahlen, A. (1996). "Dynamic transfer among alternative controllers and its relation to antiwindup." *IEEE Trans. Control Systems Technology*, 4(1), 92–99. — 无扰切换、抗积分饱和与控制器状态管理之间的联系。
+- Hanus, R., Kinnaert, M., & Henrotte, J.L. (1987). "Conditioning technique, a general anti-windup and bumpless transfer method." *Automatica*, 23(6), 729–739. — 最初的"调理技术"论文；跟踪模式实现的基础。
+
+**航空航天应用（增益调度的诞生之地）：**
+- Stevens, B.L., Lewis, F.L., & Johnson, E.N. (2015). *Aircraft Control and Simulation*, 3rd ed. Wiley. — 第 4–5 章关于飞机动态与自动驾驶仪设计。按动压和马赫数进行增益调度，是覆盖整个飞行包线的飞行控制的标准做法。
+- Nichols, R.A., Reichert, R.T., & Rugh, W.J. (1993). "Gain scheduling for H-infinity controllers: a flight control example." *IEEE Trans. Control Systems Technology*, 1(2), 69–79. — 将 H∞ 设计与增益调度相结合的早期演示。
+
+**切换系统反例（为何保证很难）：**
+- Liberzon, D. (2003). *Switching in Systems and Control.* Birkhäuser. — 第 2 章：两个稳定系统可以产生一个不稳定的切换系统。理解增益调度局限性的必读内容。
+- Skafidas, E., Evans, R.J., Savkin, A.V., & Petersen, I.R. (1999). "Stability results for switched controller systems." *Automatica*, 35(4), 553–564. — 在稳定控制器之间切换何时能保持稳定。
+
+**现代 LPV 工具箱参考：**
+- MATLAB Robust Control Toolbox：`systune` 和 `looptune` —— 增益调度控制器的自动整定。支持多模型、多目标优化。现代工程师的增益调度工作流。
+- MATLAB LPVTools（开源）：Hjartarson, A., Seiler, P., & Packard, A. (2015). "LPVTools: A toolbox for modeling, analysis, and synthesis of parameter varying control systems." *IFAC-PapersOnLine*, 48(26), 139–145. — LPV 文献的开源配套工具；实现了基于网格和基于 LFT 的 LPV 综合。
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>

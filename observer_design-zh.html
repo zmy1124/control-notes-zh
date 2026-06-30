@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>观测器设计：连接状态反馈与输出反馈的桥梁</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="index.html">&larr; Back to simulators</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# 观测器设计：连接状态反馈与输出反馈的桥梁
+
+**LQR 给你的是 $u = -Kx$。但你从来无法测量 $x$。你通过带噪声、有延迟、不完整的传感器测到的是 $y = Cx$。观测器不是附加件——它是控制器的另一半。**
+
+---
+
+## 1. 状态反馈核心处的那个谎言
+
+每一个状态空间控制器——LQR、极点配置、MPC——都从同一个假设出发：**你知道完整的状态向量 $x$。** 控制律是 $u = -Kx$。它是一个点积。它很优美，它是最优的，它带着各种保证（LQR 有 ≥60° 相位裕度），而它建立在一个虚构之上。
+
+现实中，你从来没有完整的状态。传感器告诉你的是 $y$，而不是 $x$：
+
+- **你测的是位置，而不是速度。** 一个正交编码器给你 $\theta$。要得到 $\dot{\theta}$，你得做微分——而微分在频域里会把噪声放大 $\omega$ 倍。在 10 kHz 采样下，把编码器量化噪声微分成"速度"，若不经过重度滤波是没法用的。
+- **你测的是一个点的温度，而不是整个温度场。** 反应器某一点的热电偶，对 10 cm 之外的温度、温度梯度、或者热流量一无所知。但热学 PDE 有成百上千个状态。
+- **你测的是加速度，而不是姿态。** 一个 IMU 给你加速度计和陀螺仪的读数。横滚角和俯仰角是通过积分陀螺仪角速率、并与加速度计提供的重力矢量做融合而*推断*出来的——那就是一个观测器。
+
+把 $y$ 当作 $x$ 来用，在两个方向上都是错的。第一，$y$ 维数更低——$C$ 把状态投影到传感器能看到的部分。第二，$y$ 是被污染的——传感器噪声、量化、通信延迟。把 $u = -Ky$ 喂进你精心设计的 LQR，得到的控制器既不最优，在许多情况下也不稳定。
+
+**观测器就是答案。** 它利用被控对象的模型，从 $y$ 和 $u$ 重构出 $\hat{x}$。然后控制器把 $\hat{x}$ 当作 $x$ 来用。这就是**输出反馈（output feedback）**：测量 $y$，估计 $x$，用 $\hat{x}$ 做控制。
+
+---
+
+## 2. 开环仿真：为什么你需要校正
+
+最简单的想法：在软件里跑一份被控对象模型的副本。
+
+$$\hat{x}_{k+1} = A \hat{x}_k + B u_k$$
+
+你知道 $u_k$（是你算出来的）。你知道 $A$ 和 $B$（来自模型）。把 $\hat{x}_0$ 设成某个猜测值，让模型跑起来。
+
+这能管用——大约管用三个时间步。然后三件事会毁掉它：
+
+1. **未知的初始条件。** 被控对象从某个你不知道的 $x_0$ 开始。如果 $\hat{x}_0 \neq x_0$，估计从一开始就是错的，而且这个误差永远不会消失，因为没有校正机制。
+2. **模型失配。** $A$ 和 $B$ 都是近似。真实电机有摩擦、齿槽转矩、以及发热引起的参数漂移。这些未建模的动态会让 $\hat{x}$ 随时间偏离 $x$。
+3. **扰动。** 意外的负载转矩、一阵风、一次电压跌落——它们以开环模型从不知晓的方式改变 $x$。
+
+开环仿真器会累积误差，而不会校正误差。我们需要的是一种利用测量值**把估计拉向真值**的方法。
+
+---
+
+## 3. Luenberger 观测器：跑模型，用测量校正
+
+David Luenberger（1964）抓住了关键洞见。跑模型，但加上一个正比于**测量误差**的校正项——也就是你实际测到的值（$y_k$）与模型预测你应该测到的值（$C\hat{x}_k$）之间的差：
+
+$$\hat{x}_{k+1} = \underbrace{A \hat{x}_k + B u_k}_{\text{预测（开环）}} + \underbrace{L\,(y_k - C \hat{x}_k)}_{\text{校正}}$$
+
+信号 $y_k - C\hat{x}_k$ 是**新息（innovation）**——测量中你的模型没能预测到的那部分。如果模型完美且 $\hat{x} = x$，那么新息为零（除了测量噪声）。如果 $\hat{x}$ 是错的，新息会告诉你*往哪个方向*错、*错了多少*。
+
+$L$ 是**观测器增益矩阵（observer gain matrix）**。它决定了你对测量相对于模型有多大的信任程度：
+
+- $L$ 大 → 重度信任测量，收敛快，但放大传感器噪声
+- $L$ 小 → 信任模型，平滑噪声，但收敛慢
+- $L = 0$ → 开环仿真，无校正
+
+误差动态道出了全部。定义 $e_k = x_k - \hat{x}_k$：
+
+$$e_{k+1} = x_{k+1} - \hat{x}_{k+1} = (A x_k + B u_k) - \big(A \hat{x}_k + B u_k + L(C x_k - C \hat{x}_k)\big)$$
+$$e_{k+1} = (A - LC)\, e_k$$
+
+观测器误差按矩阵 $(A - LC)$ 演化。如果 $(A - LC)$ 的所有特征值都落在单位圆内（离散时间），那么误差会**无论初始猜测如何**都收敛到零。观测器是稳定的。收敛速度由这些特征值落在单位圆内多深来决定。
+
+在连续时间下，Luenberger 观测器是：
+
+$$\dot{\hat{x}} = A \hat{x} + B u + L (y - C \hat{x})$$
+
+其误差动态为 $\dot{e} = (A - LC) e$。稳定性要求 $(A - LC)$ 的所有特征值都有负实部。
+
+---
+
+## 4. 观测器极点配置：比控制器快，但别太快
+
+设计 $L$ 是一个极点配置（pole placement）问题。$(A - LC)$ 的特征值是**观测器极点**——它们决定估计收敛得有多快。
+
+经验法则：**把观测器极点配置成比控制器极点快 2–5 倍。**
+
+| 如果控制器极点位于… | 把观测器极点配置在… | 理由 |
+|---|---|---|
+| $s = -10$ | $s = -20$ 到 $-50$ | 观测器在控制器的暂态变得重要之前就已收敛 |
+| $s = -2 \pm j3$ | $s = -4 \pm j6$ 到 $-10 \pm j15$ | 估计误差比闭环响应快 2–5 倍地衰减掉 |
+
+为什么"更快"是好的：
+
+- 控制器作用在 $\hat{x}$ 上。如果被控对象已经在响应，而 $\hat{x}$ 还在收敛，你就是在控制一个移动的目标——有效动态会被削弱。
+- 在启动阶段，$\hat{x}$ 一开始是错的。你希望它在参考阶跃到来之前收敛，或至少在最初几个采样内收敛。
+- 对于 LQR，分离原理（separation principle，第 7 节）保证闭环极点是控制器极点（来自 $A-BK$）与观测器极点（来自 $A-LC$）的**并集**。如果观测器极点快得多，闭环响应就由控制器极点主导——这正是你设计 $K$ 时想要的。
+
+为什么"太快"是坏的：
+
+- 快的观测器极点 → 大的 $L$ 增益 → 校正项 $L(y_k - C\hat{x}_k)$ 放大测量噪声。传感器噪声直接进入估计，并被 $L$ 缩放放大。
+- 快极点 → 宽带宽 → 观测器会跟踪高频传感器伪迹，产生一个带噪声的 $\hat{x}$，控制器随后又作用其上。你会得到抖动的控制信号、加剧的执行器磨损、以及对未建模高频被控对象模态的激励。
+- 这里有一个根本的权衡：**收敛速度 vs. 噪声敏感度。** 卡尔曼滤波（Kalman filter，第 5 节）最优地解决了这个权衡。
+
+**通过极点配置计算 $L$：**
+
+$(A - LC)$ 的特征值与 $(A^T - C^T L^T)$ 的特征值相同。这与针对 $(A^T - C^T K^T)$ 的控制器极点配置问题形式完全一致——以 $\tilde{K} = L^T$ 配置 $A^T - C^T \tilde{K}$ 的极点。这就是**对偶性（duality，第 6 节）**：通过对转置系统应用极点配置来设计 $L$。
+
+在 MATLAB 中：`L = place(A', C', poles)'`——转置，为对偶系统设计一个"控制器"，再转置回来。
+
+---
+
+## 5. 卡尔曼滤波：当你知道噪声统计量时
+
+Luenberger 观测器靠手工配置极点。卡尔曼滤波（Rudolf Kalman，1960）则通过提出一个统计问题来**最优地**选择 $L$：
+
+> 已知被控对象由随机过程噪声 $w_k \sim \mathcal{N}(0, Q)$ 驱动，传感器被测量噪声 $v_k \sim \mathcal{N}(0, R)$ 污染，那么什么样的增益 $L_k$ 能在每一个时间步最小化估计误差的期望平方 $\mathbb{E}[\|x_k - \hat{x}_k\|^2]$？
+
+系统模型：
+
+$$x_{k+1} = A x_k + B u_k + w_k, \qquad w_k \sim \mathcal{N}(0, Q)$$
+$$y_k = C x_k + v_k, \qquad v_k \sim \mathcal{N}(0, R)$$
+
+$Q$ 是**过程噪声协方差（process noise covariance）**——它表示你对模型的信任程度。大的 $Q$ 意味着模型不可靠（未建模动态、扰动）；滤波器应当更信任测量。
+
+$R$ 是**测量噪声协方差（measurement noise covariance）**——它表示传感器有多嘈杂。大的 $R$ 意味着传感器很差；滤波器应当更信任模型。
+
+卡尔曼滤波与 Luenberger 观测器有**完全相同的结构**：
+
+$$\hat{x}_{k+1} = A \hat{x}_k + B u_k + \underbrace{L_k}_{\text{最优增益}} (y_k - C \hat{x}_k)$$
+
+但 $L_k$ 不是常数——它是时变的，由一个**前向 Riccati 递推**计算得出：
+
+1. **预测**误差协方差：$P_{k+1}^- = A P_k A^T + Q$
+2. **计算**最优增益：$L_k = P_k^- C^T (C P_k^- C^T + R)^{-1}$
+3. **更新**协方差：$P_k = (I - L_k C) P_k^-$
+
+在稳态下，$P_k \to P_\infty$ 且 $L_k \to L_\infty$，滤波器就变成一个带卡尔曼增益的稳态 Luenberger 观测器。稳态协方差 $P_\infty$ 满足**滤波代数 Riccati 方程（Filter Algebraic Riccati Equation，FARE）**：
+
+$$P = A P A^T - A P C^T (C P C^T + R)^{-1} C P A^T + Q$$
+
+把它与 DARE（控制器 Riccati）对比：
+
+| | 控制（LQR） | 估计（Kalman） |
+|---|---|---|
+| **Riccati 变量** | $P$（待走代价 cost-to-go） | $P$（误差协方差） |
+| **方向** | 时间反向 | 时间正向 |
+| **A 出现的形式** | $A^T P A$ | $A P A^T$ |
+| **权重** | $Q$ = 状态代价，$R$ = 控制代价 | $Q$ = 过程噪声，$R$ = 测量噪声 |
+| **增益公式** | $K = (R + B^T P B)^{-1} B^T P A$ | $L = A P C^T (C P C^T + R)^{-1}$ |
+
+卡尔曼增益 $L$ 从 $Q$ 和 $R$ 中浮现，就像 LQR 增益 $K$ 从 $Q$ 和 $R$ 中浮现一样。在两种情形下，你都是指明你在意什么，然后 Riccati 方程给你最优增益。区别在于：LQR 从终端代价*反向*求解；卡尔曼从初始不确定性*正向*求解。
+
+**实践中调试卡尔曼滤波：**
+
+你几乎从来不会精确知道 $Q$ 和 $R$。它们成了**设计旋钮**：
+
+- $Q/R$ 比值大 → 信任测量，收敛更快，估计更嘈杂
+- $Q/R$ 比值小 → 信任模型，估计更平滑，收敛更慢
+- $Q$ 的对角元对应于你预期每个状态被未知效应扰动的程度。电机的速度状态比它的位置状态得到更大的 $Q$ 对角元（速度受负载转矩影响；而位置只是速度的积分，模型能很好地处理它）。
+- $R$ 的对角元对应于传感器噪声的方差。一个带 $\pm 1$ 计数量化的编码器得到 $R = 1/12$（均匀分布的方差）。一个带 10 mV RMS 噪声的模拟传感器得到 $R = (0.01)^2$。
+
+---
+
+## 6. 对偶性：估计与控制是同一个问题，只是被转置了
+
+控制与估计之间存在一个深层的结构关系。其数学是完全相同的——你只需转置矩阵并交换时间方向。
+
+**原问题（控制）：** 设计 $K$ 使得 $(A - BK)$ 的特征值落在单位圆内。
+
+$$x_{k+1} = A x_k + B u_k, \qquad u_k = -K x_k$$
+$$x_{k+1} = (A - BK) x_k$$
+
+**对偶问题（估计）：** 设计 $L$ 使得 $(A - LC)$ 的特征值落在单位圆内。
+
+$$e_{k+1} = (A - LC) e_k$$
+
+但 $(A - LC)$ 的特征值恰恰就是 $(A^T - C^T L^T)$ 的特征值。所以为 $(A, C)$ 设计观测器，**正好**等同于为转置系统 $(A^T, C^T)$ 设计控制器：
+
+| | $(A, B)$ 的控制器 | $(A, C)$ 的观测器 |
+|---|---|---|
+| **系统矩阵** | $A$ | $A^T$ |
+| **输入矩阵** | $B$ | $C^T$ |
+| **增益** | $K$ | $L^T$ |
+| **闭环** | $A - BK$ | $A^T - C^T L^T$ |
+| **Riccati** | $P = A^T P A - \ldots + Q$ | $P = A P A^T - \ldots + Q$ |
+
+这个对偶性意味着：
+
+- 任何用于控制器设计的算法（极点配置、LQR、H∞）都可以通过转置系统来复用于观测器设计。
+- MATLAB 命令 `dlqr(A, B, Q, R)` 给你 $K$。`dlqr(A', C', Q, R)` 给你 $L^T$——然后 $L$ 就是它的转置。卡尔曼增益就是对偶系统的 LQR 增益。
+- 分离原理（separation principle，第 7 节）是其直接推论：组合系统的闭环特征值是 $(A-BK)$ 的特征值与 $(A-LC)$ 的特征值的并集。控制器极点与观测器极点不相互作用——它们被对偶性解耦了。
+
+---
+
+## 7. 分离原理：独立设计，组合使用
+
+分离原理是使输出反馈变得可处理的那条定理。它说：
+
+> 把 $K$ 设计成仿佛你有完整的状态反馈。把 $L$ 设计成仿佛控制器不存在。然后把它们组合起来：$u_k = -K \hat{x}_k$，其中 $\hat{x}$ 来自观测器。闭环系统是稳定的，其极点恰好就是控制器极点（来自 $A-BK$）加上观测器极点（来自 $A-LC$）。
+
+**为什么这能成立。** 写出组合状态 $[x_k; e_k]$，其中 $e_k = x_k - \hat{x}_k$：
+
+$$x_{k+1} = A x_k + B(-K \hat{x}_k) = A x_k - B K (x_k - e_k) = (A - BK) x_k + BK e_k$$
+$$e_{k+1} = (A - LC) e_k$$
+
+写成矩阵形式：
+
+$$\begin{bmatrix} x_{k+1} \\ e_{k+1} \end{bmatrix} = \begin{bmatrix} A - BK & BK \\ 0 & A - LC \end{bmatrix} \begin{bmatrix} x_k \\ e_k \end{bmatrix}$$
+
+这个分块三角结构意味着特征值是对角块特征值的并集：$\text{eig}(A-BK) \cup \text{eig}(A-LC)$。控制器与观测器在误差动态中是**解耦**的。右上角的 $BK$ 项意味着估计误差*确实*会影响状态——但它不影响稳定性，因为误差本身是稳定的并衰减到零。
+
+**它何时成立（线性情形）：**
+
+- 无约束的线性时不变系统：分离原理是精确的，且已被证明。
+- LQG（线性二次高斯，Linear Quadratic Gaussian）：LQR 控制器 + 卡尔曼滤波 = 线性系统在高斯噪声下的最优输出反馈。你通过 DARE 设计 $K$，通过 FARE 设计 $L$，再组合它们。这就是 LQG。
+
+**它何时失效：**
+
+| 场景 | 会发生什么 |
+|---|---|
+| **执行器饱和** | $u_k = \text{sat}(-K \hat{x}_k)$。实际的 $u_k$ 与观测器所假设的不同。模型失配 → 估计误差不按预测衰减。积分器饱和（windup）与观测器饱和相互叠加。 |
+| **非线性被控对象** | 误差动态不再是 $\dot{e} = (A - LC)e$——它们包含 $e$ 的高阶项。分离不成立。扩展卡尔曼滤波（Extended Kalman Filter，EKF）在每一步做线性化，但分离仅为近似。 |
+| **模型失配** | 如果观测器的 $(A, B, C)$ 与真实被控对象不同，误差动态就被失配所驱动。分离原理假设模型知识是完美的。 |
+| **过程噪声与测量噪声相关** | 卡尔曼的推导假设 $w_k$ 与 $v_k$ 独立。如果它们相关（例如某个振动源同时影响被控对象和传感器），分离对稳定性仍成立，但最优性丧失。 |
+
+**实践要点：** 对于远离饱和的线性系统，分离原理成立，你可以把控制器设计与观测器设计当作独立任务来处理。这就是为什么 LQR + Luenberger 是运动控制、航空航天、过程控制中的标准架构。对于非线性系统或会饱和的系统，你需要更精巧的组合（例如移动时域估计 + 非线性 MPC）。
+
+---
+
+## 8. 实践中的观测器：教科书不会告诉你的事
+
+### 8.1 模型永远是错的
+
+观测器并行地跑一个模型。如果 $A$ 和 $B$ 是错的，预测步会产出垃圾。校正项 $L(y - C\hat{x})$ 可以补偿——但只在观测器的带宽之内。缓慢的参数漂移（电机发热）观测器能跟踪。未建模的非线性（静摩擦、回程间隙）它无法处理——它们产生持续的新息，观测器试图去校正，结果是一个有偏的估计。
+
+**对策：** 把参数不确定性当作过程噪声来处理。增大 $Q$ 中相应的对角元（卡尔曼），或放慢观测器极点（Luenberger）。你会得到一个更平滑、但滞后于现实的估计——这比一个又快又错的估计是更好的权衡。
+
+### 8.2 传感器偏置
+
+大多数传感器都有直流偏移。陀螺仪有随温度漂移的偏置。加速度计有一个取决于安装对准的重力分量。编码器有一个未知的零点位置。
+
+新息 $y_k - C\hat{x}_k$ 包含一个持续的偏置项。观测器无法区分传感器偏置和真正的状态误差——两者产生相同的新息特征。结果是：估计收敛到一个有偏的值。
+
+**对策：增广状态。** 把偏置作为一个未知常数状态加入：
+
+$$x_{\text{aug}} = \begin{bmatrix} x \\ b \end{bmatrix}, \qquad b_{k+1} = b_k$$
+
+观测器现在同时估计被控对象状态和传感器偏置。这就是**偏置估计**，它是姿态估计（在估计姿态四元数的同时估计陀螺仪偏置）和 GPS/INS 组合导航中的标准做法。
+
+### 8.3 测量缺失
+
+传感器会失效。GPS 在隧道里会掉线。编码器会丢计数。摄像头会被遮挡。观测器必须处理没有测量的时段。
+
+在一次测量丢失期间，观测器跑开环：$\hat{x}_{k+1} = A\hat{x}_k + Bu_k$（对那个采样令 $L = 0$）。误差按 $e_{k+1} = A e_k$ 增长。如果 $A$ 稳定（被控对象本身稳定），误差是有界的。如果 $A$ 不稳定（倒立摆、火箭），误差会无界增长——你需要备份传感器或另一种策略。
+
+**多速率卡尔曼滤波（Multi-rate Kalman filters）** 处理以不同速率到达的测量。GPS 1 Hz、IMU 100 Hz、摄像头 30 Hz。滤波器以 IMU 速率（100 Hz）做预测，仅在某个测量到达时才施加校正步。每个传感器有它自己的 $C$ 矩阵和 $R$ 协方差。这就是每一个无人机飞控的架构。
+
+### 8.4 观测器饱和（windup）
+
+当执行器饱和时，实际的 $u_k$ 小于指令值。观测器用指令的 $u_k$ 来运行——但被控对象收到的更少。新息会猛增。观测器过度校正。估计发散。
+
+**对策：** 把**实际的**（饱和后的）$u_k$ 喂给观测器，而不是指令的 $u_k$。这就是观测器抗饱和（anti-windup），它和积分器抗饱和一样重要。任何带饱和的系统都必须这么做。
+
+---
+
+## 9. 与本项目的联系
+
+| 文档 | 观测器的联系 |
+|---|---|
+| `lqr_explorer.html` | 假设完整的状态反馈——$u = -Kx$，位置和速度都被"测量"了。这在教学上很干净，但在物理上不可能。要让 LQR 探索器在真实硬件上工作，你得在编码器读数与 LQR 增益之间加一个 Luenberger 观测器，从位置估计出速度。 |
+| `servo_motor_pid.html` | PID 直接使用 $y$（位置）。微分作用通过差分来近似速度——这是一个平凡的观测器（模型 = 位置的零阶保持）。你在增大 $K_d$ 时看到的噪声放大，就是观测器问题的微缩版：糟糕的噪声模型、临时的滤波。 |
+| `servo_qp_mpc.html` | MPC 在其预测模型中使用完整状态。一个真实的 MPC 部署会在上游跑一个卡尔曼滤波——MPC 的初始条件是来自估计器的 $\hat{x}_{k \mid k}$，而不是 $x_k$（它是未知的）。 |
+| `core_problems_controller_design.md` | 问题 #1（测量）——观测器就是解。那篇文档里的表格映射了整个测量问题空间：卡尔曼、Luenberger、Smith 预估器。本文档深入前两者。 |
+| `care_vs_dare.md` | DARE 为 LQR 求解 $K$。FARE（滤波 ARE）为卡尔曼滤波求解 $P$——相同的代数结构，被转置了。DARE 到 FARE 的对偶性是控制论中最优雅的结果之一。 |
+| `trajectory_tracking_lqr_mpc.md` | 轨迹跟踪需要知道当前状态，才能计算相对于参考轨迹的误差。观测器从测量提供这个状态。没有它，轨迹跟踪就是开环预测。 |
+| `bellman_to_lqr.md` | 产出 LQR 的那个 DP 递推从完整状态知识出发。观测器是缺失的那一块，它让基于 DP 的控制能从部分测量中实现。 |
+| `kalman_filter_basics.md` | （计划中）卡尔曼滤波作为一个独立主题：从贝叶斯法则推导、更新方程、信息形式。本文档提供结构性的背景——为什么卡尔曼滤波一开始就会存在。 |
+
+**更深层的模式：** 本项目中的每一个控制器——PID、LQR、MPC——都需要知道状态。PID 之所以能直接用 $y$ 蒙混过关，是因为工业过程往往是一阶的（位置*就是*状态，没有隐藏动态）。LQR 把这个缺口显式地暴露出来：它要求 $x$，逼你去直面测量问题。MPC 的预测时域把缺口拉得更大：错误的初始状态 → 错误的预测 → 错误的控制。观测器不是可有可无的基础设施——它是把数学控制器连接到物理被控对象的那个机制。
+
+---
+
+## 10. 延伸阅读
+
+**奠基性——原始论文：**
+- Luenberger, D.G. (1964). "Observing the State of a Linear System." *IEEE Trans. Military Electronics*, 8(2), 74–80. — 引入观测器结构的那篇论文。出奇地易读。
+- Kalman, R.E. (1960). "A New Approach to Linear Filtering and Prediction Problems." *ASME J. Basic Engineering*, 82(1), 35–45. — 卡尔曼滤波。稠密但有回报。附录证明了增益的最优性。
+
+**教科书论述——从应用到理论：**
+- Franklin, G.F., Powell, J.D., & Workman, M.L. (1998). *Digital Control of Dynamic Systems*, 3rd ed. Ellis-Kagle Press. — 第 8–9 章以可运行的范例讲解观测器设计与分离原理。最实用的论述。
+- Åström, K.J. & Wittenmark, B. (1997). *Computer-Controlled Systems*, 3rd ed. Prentice-Hall. — 第 6 章讲带观测器的极点配置设计；第 7 章讲卡尔曼滤波。
+- Anderson, B.D.O. & Moore, J.B. (1979). *Optimal Filtering*. Prentice-Hall. — 卡尔曼滤波的权威文本。严谨、完整。第 3–4 章讲离散时间滤波器及其性质。
+
+**对偶性与分离原理：**
+- Doyle, J.C., Francis, B.A., & Tannenbaum, A.R. (1992). *Feedback Control Theory*. Macmillan. — 第 6 章在 Youla 参数化框架内把分离原理呈现为一个统一的结果。
+- Zhou, K., Doyle, J.C., & Glover, K. (1996). *Robust and Optimal Control*. Prentice-Hall. — 第 14 章讲 LQG 与分离原理；以完全的一般性给出其数学结构。
+
+**实用估计——聚焦实现：**
+- Grewal, M.S. & Andrews, A.P. (2014). *Kalman Filtering: Theory and Practice Using MATLAB*, 4th ed. Wiley. — 实现细节：协方差传播、数值稳定性（Joseph 形式、UD 分解、平方根滤波）、多速率与序贯更新。
+- Brown, R.G. & Hwang, P.Y.C. (2012). *Introduction to Random Signals and Applied Kalman Filtering*, 4th ed. Wiley. — 带 MATLAB 代码的易懂入门。对传感器偏置估计和 GPS/INS 组合的论述很好。
+
+**运动控制中的观测器：**
+- Ellis, G. (2012). *Control System Design Guide*, 4th ed. Butterworth-Heinemann. — 第 13 章讲伺服驱动中的 Luenberger 观测器：从编码器位置估计速度、实用调试规则、加速度前馈。
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>

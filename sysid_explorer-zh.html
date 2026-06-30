@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统辨识探索器 (System Identification Explorer) — 黑箱建模</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f0f1a; --surface: #1a1a2e; --surface2: #222240; --border: #333360;
+  --text: #d0d0e0; --text-dim: #8888aa; --accent: #4cc9f0; --accent2: #06d6a0;
+  --warn: #f72585; --orange: #f77f00; --baseline: #666688; --radius: 10px;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  --pink: #f72585; --green: #06d6a0; --cyan: #4cc9f0;
+  --gold: #ffd166; --violet: #b388ff; --copper: #e07b50;
+}
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); overflow: hidden; }
+.app { display: grid; grid-template-columns: 340px 1fr; grid-template-rows: 48px 1fr 1fr auto;
+       grid-template-areas: "header header" "sidebar plot1" "sidebar plot2" "sidebar insight";
+       height: 100vh; gap: 1px; background: var(--border); }
+.header { grid-area: header; background: var(--surface); display: flex; align-items: center;
+          padding: 0 20px; gap: 12px; font-size: 16px; font-weight: 600; letter-spacing: 0.3px; }
+.header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.sidebar { grid-area: sidebar; background: var(--surface); overflow-y: auto; padding: 16px;
+           display: flex; flex-direction: column; gap: 12px; }
+.plot-io, .plot-step { position: relative; min-height: 0; background: var(--surface); }
+.plot-io { grid-area: plot1; } .plot-step { grid-area: plot2; }
+.plot-io canvas, .plot-step canvas { width: 100%; height: 100%; display: block; }
+.plot-label { position: absolute; top: 8px; left: 14px; font-size: 11px; color: var(--text-dim);
+              letter-spacing: 0.5px; z-index: 2; pointer-events: none; }
+.insight { grid-area: insight; background: var(--surface2); padding: 10px 20px; font-size: 13px;
+           color: var(--text-dim); display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.insight strong { color: var(--text); }
+.section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-dim); margin-bottom: 2px; }
+.param-group { background: var(--surface2); border-radius: var(--radius); padding: 12px 14px; }
+.param-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.param-row label { font-size: 13px; width: 42px; flex-shrink: 0; color: var(--text-dim); }
+.param-row input[type="range"] { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+.param-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; cursor: pointer; background: var(--accent); border: 2px solid var(--surface); }
+.param-row .val { width: 48px; text-align: right; font-size: 13px; font-family: var(--mono); color: var(--accent); flex-shrink: 0; }
+.param-row select { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-family: var(--font); font-size: 12px; outline: none; }
+.param-row select:focus { border-color: var(--accent); }
+
+.btn-row { display: flex; gap: 8px; }
+.btn { font-size: 12px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; transition: all 0.15s; font-family: var(--font); flex: 1; text-align: center; }
+.btn:hover { border-color: var(--accent); color: #fff; background: rgba(76,201,240,0.12); }
+.btn.primary { background: rgba(76,201,240,0.18); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.btn.primary:hover { background: rgba(76,201,240,0.28); }
+
+.readout-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.readout-item { background: var(--surface2); border-radius: 6px; padding: 8px 10px; text-align: center; }
+.readout-item .rv { font-family: var(--mono); font-size: 18px; color: var(--accent); }
+.readout-item .rl { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+
+.plant-badge { display: inline-block; font-size: 11px; padding: 3px 10px; border-radius: 4px;
+              background: rgba(179,136,255,0.15); color: var(--violet); border: 1px solid rgba(179,136,255,0.3);
+              font-family: var(--mono); letter-spacing: 0.5px; margin-left: auto; }
+
+.tf-display { background: var(--bg); border-radius: 6px; padding: 10px 12px; font-family: var(--mono); font-size: 12px;
+              color: var(--accent2); line-height: 1.6; word-break: break-all; }
+.tf-display .label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.8px; display: block; margin-bottom: 4px; }
+.tf-display .eq { color: var(--text); }
+
+@media (max-width: 800px) {
+  html, body { height: auto; overflow: auto; }
+  .app { grid-template-columns: 1fr; grid-template-rows: auto;
+         grid-template-areas: "header" "sidebar" "plot1" "plot2" "insight";
+         height: auto; gap: 2px; }
+  .plot-io, .plot-step { height: min(60vw, 380px); min-height: 260px; }
+  .sidebar { padding: 10px 10px; gap: 8px; max-height: none; overflow-y: visible; }
+  .param-group { padding: 10px 12px; }
+  .param-row { gap: 8px; margin: 8px 0; }
+  .param-row label { font-size: 14px; width: 36px; }
+  .param-row input[type="range"] { height: 6px; min-height: 28px; }
+  .param-row input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; }
+  .param-row .val { font-size: 14px; width: 48px; }
+  .btn { font-size: 13px; padding: 9px 16px; }
+  .section-title { font-size: 12px; }
+  .readout-item .rv { font-size: 20px; }
+  .readout-item .rl { font-size: 11px; }
+  .insight { font-size: 14px; padding: 12px 16px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header"><div class="dot"></div>系统辨识探索器 (System Identification Explorer) &nbsp; <span class="plant-badge" id="plantBadge">被控对象 ?</span></div>
+
+  <div class="sidebar">
+    <!-- Excitation Controls -->
+    <div class="param-group">
+      <div class="section-title">PRBS 激励</div>
+      <div class="param-row">
+        <label>幅值</label>
+        <input type="range" id="prbsAmp" min="0.5" max="5" step="0.1" value="2">
+        <span class="val" id="prbsAmpVal">2.0</span>
+      </div>
+      <div class="param-row">
+        <label>位时长</label>
+        <input type="range" id="prbsBit" min="2" max="12" step="1" value="5">
+        <span class="val" id="prbsBitVal">5</span>
+      </div>
+      <div class="param-row">
+        <label>采样点数</label>
+        <input type="range" id="prbsLen" min="60" max="400" step="20" value="200">
+        <span class="val" id="prbsLenVal">200</span>
+      </div>
+    </div>
+
+    <!-- Plant Selection (hidden from student: just a "New Plant" button) -->
+    <div class="param-group">
+      <div class="section-title">隐藏被控对象</div>
+      <div class="btn-row">
+        <button class="btn primary" id="btnNewPlant">新建对象</button>
+        <button class="btn" id="btnReveal" style="flex:0 0 auto;font-size:10px;padding:7px 10px;">揭晓</button>
+      </div>
+      <div class="tf-display" id="hiddenTF" style="display:none;margin-top:8px;">
+        <span class="label">隐藏对象传递函数</span>
+        <span id="hiddenTFEq" class="eq">—</span>
+      </div>
+    </div>
+
+    <!-- Model Structure -->
+    <div class="param-group">
+      <div class="section-title">模型结构</div>
+      <div class="param-row">
+        <label>结构</label>
+        <select id="modelStructure">
+          <option value="1,1,1">ARX(1,1,1) — 一阶</option>
+          <option value="2,2,1" selected>ARX(2,2,1) — 二阶</option>
+          <option value="2,2,2">ARX(2,2,2) — 二阶 + 延迟</option>
+          <option value="3,3,1">ARX(3,3,1) — 三阶</option>
+          <option value="2,1,1">ARX(2,1,1) — 2 极点, 1 零点</option>
+        </select>
+      </div>
+      <div class="param-row">
+        <label>验证占比</label>
+        <input type="range" id="valSplit" min="10" max="50" step="5" value="25">
+        <span class="val" id="valSplitVal">25%</span>
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="btn primary" id="btnFit">拟合模型</button>
+        <button class="btn" id="btnExcite">新建激励</button>
+      </div>
+    </div>
+
+    <!-- Fit Results Readout -->
+    <div class="param-group">
+      <div class="section-title">拟合结果</div>
+      <div class="readout-grid">
+        <div class="readout-item"><div class="rv" id="rvTrainRMSE">—</div><div class="rl">训练 RMSE</div></div>
+        <div class="readout-item"><div class="rv" id="rvValRMSE">—</div><div class="rl">验证 RMSE</div></div>
+        <div class="readout-item"><div class="rv" id="rvR2">—</div><div class="rl">R² (训练)</div></div>
+        <div class="readout-item"><div class="rv" id="rvCond">—</div><div class="rl">条件数</div></div>
+      </div>
+    </div>
+
+    <!-- Identified TF -->
+    <div class="param-group">
+      <div class="section-title">辨识所得模型</div>
+      <div class="tf-display" id="identTF">
+        <span class="label">离散 ARX</span>
+        <span id="identTFEq" class="eq">尚未拟合</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="plot-io" id="plotIO">
+    <div class="plot-label">输入与输出数据 — 训练 / 验证</div>
+    <canvas id="canvasIO"></canvas>
+  </div>
+
+  <div class="plot-step" id="plotStep">
+    <div class="plot-label">阶跃响应 (step response) — 隐藏对象 对比 辨识模型</div>
+    <canvas id="canvasStep"></canvas>
+  </div>
+
+  <div class="insight" id="insightBar">
+    <span id="insightIcon">💡</span> <span id="insightText">点击“新建对象”设置一个隐藏系统，再点击“拟合模型”从输入/输出数据中辨识它。</span>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   DOM REFS
+   ═══════════════════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const canvasIO = $('canvasIO'), canvasStep = $('canvasStep');
+const ctxIO = canvasIO.getContext('2d'), ctxStep = canvasStep.getContext('2d');
+
+/* ═══════════════════════════════════════════════════════════════════════
+   HIDDEN PLANT DEFINITIONS
+   Each plant: { name, type, params, tfLabel (for reveal), simulate(t, u, dt) }
+   ═══════════════════════════════════════════════════════════════════════ */
+const HIDDEN_PLANTS = [
+  {
+    name: '被控对象 A — 一阶',
+    type: '1st-order',
+    tfLabel: 'G(s) = 2 / (3s + 1)',
+    params: { K: 2, tau: 3 },
+    /* dx/dt = (K*u - x) / tau,  y = x */
+    simulate: function(tArr, uArr, dt) {
+      const y = new Array(tArr.length).fill(0);
+      let x = 0; // initial state
+      for (let k = 1; k < tArr.length; k++) {
+        const u = uArr[k - 1];
+        // RK4 for first-order: dx/dt = (K*u - x) / tau
+        const f = (xv, uv) => (this.params.K * uv - xv) / this.params.tau;
+        const dt2 = dt * 0.5;
+        const k1 = f(x, u);
+        const k2 = f(x + dt2 * k1, u);
+        const k3 = f(x + dt2 * k2, u);
+        const k4 = f(x + dt * k3, u);
+        x += (dt / 6) * (k1 + 2*k2 + 2*k3 + k4);
+        y[k] = x;
+      }
+      y[0] = 0;
+      return y;
+    }
+  },
+  {
+    name: '被控对象 B — 二阶欠阻尼',
+    type: '2nd-under',
+    tfLabel: 'G(s) = 1 / (s² + s + 4)',
+    params: { K: 1, wn: 2, zeta: 0.25 },
+    /* ÿ + 2ζωₙẏ + ωₙ²y = K ωₙ² u */
+    simulate: function(tArr, uArr, dt) {
+      const y = new Array(tArr.length).fill(0);
+      let x1 = 0, x2 = 0; // state: x1=y, x2=ẏ
+      const { K, wn, zeta } = this.params;
+      const w2 = wn * wn;
+      for (let k = 1; k < tArr.length; k++) {
+        const u = uArr[k - 1];
+        const f = (x1v, x2v, uv) => {
+          const dx1 = x2v;
+          const dx2 = -w2 * x1v - 2*zeta*wn*x2v + K*w2*uv;
+          return [dx1, dx2];
+        };
+        const dt2 = dt * 0.5;
+        const [k11, k12] = f(x1, x2, u);
+        const [k21, k22] = f(x1 + dt2*k11, x2 + dt2*k12, u);
+        const [k31, k32] = f(x1 + dt2*k21, x2 + dt2*k22, u);
+        const [k41, k42] = f(x1 + dt*k31, x2 + dt*k32, u);
+        x1 += (dt/6)*(k11 + 2*k21 + 2*k31 + k41);
+        x2 += (dt/6)*(k12 + 2*k22 + 2*k32 + k42);
+        y[k] = x1;
+      }
+      y[0] = 0;
+      return y;
+    }
+  },
+  {
+    name: '被控对象 C — 二阶过阻尼',
+    type: '2nd-over',
+    tfLabel: 'G(s) = 1.5 / ((2s+1)(s+1))',
+    params: { K: 1.5, tau1: 2, tau2: 1 },
+    /* G(s) = K / ((τ₁s+1)(τ₂s+1)) = K / (τ₁τ₂ s² + (τ₁+τ₂)s + 1) */
+    simulate: function(tArr, uArr, dt) {
+      const y = new Array(tArr.length).fill(0);
+      let x1 = 0, x2 = 0;
+      const { K, tau1, tau2 } = this.params;
+      const den = tau1 * tau2;
+      for (let k = 1; k < tArr.length; k++) {
+        const u = uArr[k - 1];
+        const f = (x1v, x2v, uv) => {
+          const dx1 = x2v;
+          const dx2 = (-x1v - (tau1+tau2)*x2v + K*uv) / den;
+          return [dx1, dx2];
+        };
+        const dt2 = dt * 0.5;
+        const [k11, k12] = f(x1, x2, u);
+        const [k21, k22] = f(x1 + dt2*k11, x2 + dt2*k12, u);
+        const [k31, k32] = f(x1 + dt2*k21, x2 + dt2*k22, u);
+        const [k41, k42] = f(x1 + dt*k31, x2 + dt*k32, u);
+        x1 += (dt/6)*(k11 + 2*k21 + 2*k31 + k41);
+        x2 += (dt/6)*(k12 + 2*k22 + 2*k32 + k42);
+        y[k] = x1;
+      }
+      y[0] = 0;
+      return y;
+    }
+  },
+  {
+    name: '被控对象 D — 一阶 + 延迟',
+    type: '1st+delay',
+    tfLabel: 'G(s) = 3·e^(-1.5s) / (4s + 1)',
+    params: { K: 3, tau: 4, delay: 1.5 },
+    simulate: function(tArr, uArr, dt) {
+      const y = new Array(tArr.length).fill(0);
+      let x = 0;
+      const { K, tau, delay } = this.params;
+      const delaySteps = Math.round(delay / dt);
+      const uBuf = new Array(delaySteps + 1).fill(0);
+      for (let k = 1; k < tArr.length; k++) {
+        // Shift delay buffer
+        for (let i = delaySteps; i > 0; i--) uBuf[i] = uBuf[i - 1];
+        uBuf[0] = uArr[k - 1];
+        const uDelayed = delaySteps > 0 ? uBuf[delaySteps] : uBuf[0];
+        const f = (xv, uv) => (K * uv - xv) / tau;
+        const dt2 = dt * 0.5;
+        const k1 = f(x, uDelayed);
+        const k2 = f(x + dt2*k1, uDelayed);
+        const k3 = f(x + dt2*k2, uDelayed);
+        const k4 = f(x + dt*k3, uDelayed);
+        x += (dt/6)*(k1 + 2*k2 + 2*k3 + k4);
+        y[k] = x;
+      }
+      y[0] = 0;
+      return y;
+    }
+  }
+];
+
+/* ═══════════════════════════════════════════════════════════════════════
+   PRBS GENERATION (maximal-length LFSR)
+   ═══════════════════════════════════════════════════════════════════════ */
+function generatePRBS(length, bitDur, amplitude) {
+  // Use 9-bit LFSR with taps at [9,5] → period 511
+  let reg = 0x1FF; // non-zero seed
+  const seq = new Array(length).fill(0);
+  let bitVal = amplitude * (reg & 1 ? 1 : -1);
+  let bitCounter = 0;
+
+  for (let i = 0; i < length; i++) {
+    seq[i] = bitVal;
+    bitCounter++;
+    if (bitCounter >= bitDur) {
+      // Advance LFSR
+      const fb = ((reg >> 8) ^ (reg >> 4)) & 1;
+      reg = ((reg << 1) | fb) & 0x1FF;
+      bitVal = amplitude * (reg & 1 ? 1 : -1);
+      bitCounter = 0;
+    }
+  }
+  return seq;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LEAST SQUARES: solve ΦᵀΦ θ = Φᵀy via Cholesky
+   ═══════════════════════════════════════════════════════════════════════ */
+function cholesky(A, n) {
+  const L = new Array(n * n).fill(0);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      let sum = A[i * n + j];
+      for (let k = 0; k < j; k++) sum -= L[i * n + k] * L[j * n + k];
+      if (i === j) {
+        if (sum <= 1e-15) return null; // not positive definite
+        L[i * n + i] = Math.sqrt(sum);
+      } else {
+        L[i * n + j] = sum / L[j * n + j];
+      }
+    }
+  }
+  return L;
+}
+
+function solveCholesky(L, b, n) {
+  // Forward: L y = b
+  const y = new Array(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    let sum = b[i];
+    for (let j = 0; j < i; j++) sum -= L[i * n + j] * y[j];
+    y[i] = sum / L[i * n + i];
+  }
+  // Backward: Lᵀ x = y
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let sum = y[i];
+    for (let j = i + 1; j < n; j++) sum -= L[j * n + i] * x[j];
+    x[i] = sum / L[i * n + i];
+  }
+  return x;
+}
+
+function leastSquares(na, nb, nk, u, y, startIdx, endIdx) {
+  // y[k] = -a₁y[k-1] - ... - aₙₐy[k-na] + b₁u[k-nk] + ... + bₙb u[k-nk-nb+1]
+  const nParams = na + nb;
+  const maxLag = Math.max(na, nk + nb - 1);
+  const nRows = endIdx - startIdx - maxLag;
+  if (nRows < nParams * 2) return null; // not enough data
+
+  // Build normal equations directly to avoid storing full Φ
+  const A = new Array(nParams * nParams).fill(0); // ΦᵀΦ
+  const b = new Array(nParams).fill(0);           // Φᵀy
+  const phi = new Array(nParams).fill(0);         // reused per row
+
+  for (let k = maxLag + startIdx; k < endIdx; k++) {
+    phi.fill(0);
+    for (let i = 0; i < na; i++) phi[i] = -y[k - 1 - i];
+    for (let i = 0; i < nb; i++) phi[na + i] = u[k - nk - i];
+
+    for (let i = 0; i < nParams; i++) {
+      b[i] += phi[i] * y[k];
+      for (let j = 0; j < nParams; j++) {
+        A[i * nParams + j] += phi[i] * phi[j];
+      }
+    }
+  }
+
+  // Cache condition number from diagonal of ΦᵀΦ
+  let dMax = 0, dMin = Infinity;
+  for (let i = 0; i < nParams; i++) {
+    const d = A[i * nParams + i];
+    if (d > dMax) dMax = d;
+    if (d < dMin && d > 1e-30) dMin = d;
+  }
+  state._condNum = (dMin < Infinity && dMin > 0) ? Math.sqrt(dMax / dMin) : 1e6;
+
+  const L = cholesky(A, nParams);
+  if (!L) {
+    // Fall back to Gaussian elimination with partial pivoting
+    return solveGauss(A, b, nParams);
+  }
+  return solveCholesky(L, b, nParams);
+}
+
+/* Gaussian elimination fallback for ill-conditioned normal equations */
+function solveGauss(A, b, n) {
+  // Make working copy
+  const M = Array.from(A);
+  const v = Array.from(b);
+
+  for (let col = 0; col < n; col++) {
+    // Partial pivot
+    let maxVal = Math.abs(M[col * n + col]);
+    let maxRow = col;
+    for (let row = col + 1; row < n; row++) {
+      const av = Math.abs(M[row * n + col]);
+      if (av > maxVal) { maxVal = av; maxRow = row; }
+    }
+    if (maxVal < 1e-15 || !isFinite(maxVal)) return null;
+
+    // Swap
+    if (maxRow !== col) {
+      for (let j = 0; j < n; j++) {
+        const tmp = M[col * n + j];
+        M[col * n + j] = M[maxRow * n + j];
+        M[maxRow * n + j] = tmp;
+      }
+      const tmp = v[col]; v[col] = v[maxRow]; v[maxRow] = tmp;
+    }
+
+    // Eliminate
+    const pivot = M[col * n + col];
+    for (let row = col + 1; row < n; row++) {
+      const factor = M[row * n + col] / pivot;
+      if (Math.abs(factor) < 1e-15) continue;
+      for (let j = col; j < n; j++) M[row * n + j] -= factor * M[col * n + j];
+      v[row] -= factor * v[col];
+    }
+  }
+
+  // Back substitution
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let sum = v[i];
+    for (let j = i + 1; j < n; j++) sum -= M[i * n + j] * x[j];
+    x[i] = sum / M[i * n + i];
+  }
+  return x;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SIMULATE ARX MODEL for prediction
+   ═══════════════════════════════════════════════════════════════════════ */
+function simulateARX(theta, na, nb, nk, u, tLen) {
+  const yPred = new Array(tLen).fill(0);
+  // Guard: if theta contains NaN/Infinity, return zeros rather than propagating
+  for (let i = 0; i < theta.length; i++) {
+    if (!isFinite(theta[i])) { yPred.fill(0); return yPred; }
+  }
+  // Use zeros for initial conditions (no past data)
+  for (let k = 0; k < tLen; k++) {
+    let yk = 0;
+    for (let i = 0; i < na; i++) {
+      if (k - 1 - i >= 0) yk -= theta[i] * yPred[k - 1 - i];
+    }
+    for (let i = 0; i < nb; i++) {
+      if (k - nk - i >= 0) yk += theta[na + i] * u[k - nk - i];
+    }
+    // Clamp: prevent exponential divergence from unstable models
+    if (!isFinite(yk)) yk = yk > 0 ? 1e6 : -1e6;
+    yPred[k] = yk;
+  }
+  return yPred;
+}
+
+/* Compute RMSE */
+function rmse(yTrue, yPred, start, end) {
+  let sumSq = 0, count = 0;
+  for (let i = start; i < end; i++) {
+    sumSq += (yTrue[i] - yPred[i]) ** 2;
+    count++;
+  }
+  return count > 0 ? Math.sqrt(sumSq / count) : NaN;
+}
+
+/* Compute R² */
+function rSquared(yTrue, yPred, start, end) {
+  let ssRes = 0, ssTot = 0, yMean = 0, count = 0;
+  for (let i = start; i < end; i++) {
+    yMean += yTrue[i];
+    count++;
+  }
+  if (count === 0) return NaN;
+  yMean /= count;
+  for (let i = start; i < end; i++) {
+    ssRes += (yTrue[i] - yPred[i]) ** 2;
+    ssTot += (yTrue[i] - yMean) ** 2;
+  }
+  return ssTot < 1e-15 ? 0 : 1 - ssRes / ssTot;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STEP RESPONSE SIMULATION (for comparison plot)
+   ═══════════════════════════════════════════════════════════════════════ */
+function simulatePlantStep(plant, tMax, nPts, dt) {
+  const t = new Array(nPts).fill(0);
+  const u = new Array(nPts).fill(0);
+  for (let i = 0; i < nPts; i++) { t[i] = i * dt; u[i] = 1; }
+  const y = plant.simulate(t, u, dt);
+  return { t, y };
+}
+
+function simulateARXStep(theta, na, nb, nk, tMax, nPts, dt) {
+  const t = new Array(nPts).fill(0);
+  const u = new Array(nPts).fill(0);
+  for (let i = 0; i < nPts; i++) { t[i] = i * dt; u[i] = 1; }
+  const y = simulateARX(theta, na, nb, nk, u, nPts);
+  return { t, y };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   GLOBAL STATE
+   ═══════════════════════════════════════════════════════════════════════ */
+let state = {
+  plant: null,
+  plantIdx: -1,
+  prbs: null,
+  u: null,
+  yTrue: null,
+  dt: 0.05,       // sampling interval
+  t: null,
+  nSamples: 200,
+  // Fit results
+  theta: null,
+  na: 0, nb: 0, nk: 0,
+  yFitTrain: null,     // predicted on all data using fitted model
+  trainRMSE: NaN,
+  valRMSE: NaN,
+  r2: NaN,
+  condNum: NaN,
+  trainEnd: 0,         // index where training ends
+  // Step response cache
+  stepHidden: null,
+  stepIdent: null,
+  stepTMax: 20,
+  // Reveal state
+  revealed: false
+};
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SELECT NEW HIDDEN PLANT
+   ═══════════════════════════════════════════════════════════════════════ */
+function selectRandomPlant() {
+  const idx = Math.floor(Math.random() * HIDDEN_PLANTS.length);
+  state.plantIdx = idx;
+  state.plant = HIDDEN_PLANTS[idx];
+  state.revealed = false;
+  state.theta = null;
+  state.yFitTrain = null;
+  state.stepHidden = null;
+  state.stepIdent = null;
+  $('plantBadge').textContent = '被控对象 ?';
+  $('hiddenTF').style.display = 'none';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   GENERATE EXCITATION AND SIMULATE
+   ═══════════════════════════════════════════════════════════════════════ */
+function excitePlant() {
+  if (!state.plant) { selectRandomPlant(); }
+
+  const amp = parseFloat($('prbsAmp').value);
+  const bitDur = parseInt($('prbsBit').value);
+  state.nSamples = parseInt($('prbsLen').value);
+  state.prbs = generatePRBS(state.nSamples, bitDur, amp);
+
+  // Build time vector and input
+  state.t = new Array(state.nSamples).fill(0);
+  state.u = new Array(state.nSamples).fill(0);
+  for (let i = 0; i < state.nSamples; i++) {
+    state.t[i] = i * state.dt;
+    state.u[i] = state.prbs[i];
+  }
+
+  // Simulate hidden plant
+  state.yTrue = state.plant.simulate(state.t, state.u, state.dt);
+  state.theta = null;
+  state.yFitTrain = null;
+  state.stepIdent = null;
+
+  // Compute step response with a fixed time range that covers all plants well
+  state.stepTMax = 20; // seconds — enough for τ≈4 to settle (4τ ≈ 16s for Plant D)
+  state.stepHidden = simulatePlantStep(state.plant, state.stepTMax, 400, state.dt);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   FIT MODEL
+   ═══════════════════════════════════════════════════════════════════════ */
+function fitModel() {
+  try {
+    if (!state.yTrue) { excitePlant(); }
+    const struct = $('modelStructure').value.split(',').map(Number);
+    const na = struct[0], nb = struct[1], nk = struct[2];
+    state.na = na; state.nb = nb; state.nk = nk;
+
+    const valPct = parseInt($('valSplit').value) / 100;
+    state.trainEnd = Math.floor(state.nSamples * (1 - valPct));
+
+    const theta = leastSquares(na, nb, nk, state.u, state.yTrue, 0, state.trainEnd);
+    if (!theta) {
+      $('insightText').textContent = '拟合失败 — 数据不足或回归病态。请尝试增加采样点数或选用更简单的模型。';
+      $('insightIcon').textContent = '⚠️';
+      state.theta = null;
+      state.yFitTrain = null;
+      return;
+    }
+
+    state.theta = theta;
+
+    // Predict on all data
+    state.yFitTrain = simulateARX(theta, na, nb, nk, state.u, state.nSamples);
+
+    // Metrics
+    state.trainRMSE = rmse(state.yTrue, state.yFitTrain, 0, state.trainEnd);
+    state.valRMSE = rmse(state.yTrue, state.yFitTrain, state.trainEnd, state.nSamples);
+    state.r2 = rSquared(state.yTrue, state.yFitTrain, 0, state.trainEnd);
+
+    // Condition-number estimate: ratio of max/min diagonal of ΦᵀΦ, computed
+    // inside leastSquares and cached.  Fallback if not available.
+    if (state._condNum !== undefined && isFinite(state._condNum)) {
+      state.condNum = state._condNum;
+    } else {
+      state.condNum = 10;  // default: well-conditioned
+    }
+
+    // Step response for identified model
+    state.stepIdent = simulateARXStep(theta, na, nb, nk, state.stepTMax, 400, state.dt);
+  } catch (e) {
+    console.error('fitModel error:', e);
+    state.theta = null;
+    state.yFitTrain = null;
+    state.stepIdent = null;
+    $('insightText').textContent = '拟合出错 — 请重试或选择不同的模型结构。';
+    $('insightIcon').textContent = '⚠️';
+  }
+}
+/* ═══════════════════════════════════════════════════════════════════════
+   CANVAS HELPERS
+   ═══════════════════════════════════════════════════════════════════════ */
+function resizeCanvas(canvas, container) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = container.getBoundingClientRect();
+  const w = rect.width, h = rect.height;
+  if (canvas.width !== w*dpr || canvas.height !== h*dpr) {
+    canvas.width = w*dpr; canvas.height = h*dpr;
+    canvas.style.width = w+'px'; canvas.style.height = h+'px';
+  }
+  return { w, h, dpr };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   IO PLOT: input u (top half) + output y comparison (bottom half)
+   ═══════════════════════════════════════════════════════════════════════ */
+function drawIOPlot() {
+  const container = $('plotIO');
+  const { w, h, dpr } = resizeCanvas(canvasIO, container);
+  const ctx = ctxIO;
+  ctx.save(); ctx.scale(dpr, dpr);
+
+  const margin = { top: 28, right: 20, bottom: 20, mid: 16, left: 48 };
+  const halfH = (h - margin.top - margin.bottom) / 2;
+  const pw = w - margin.left - margin.right;
+
+  // Backgrounds
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#1a1a2e'; ctx.fillRect(0, 0, w, h);
+
+  if (!state.yTrue) {
+    ctx.fillStyle = '#8888aa'; ctx.font = '14px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'center';
+    ctx.fillText('点击“新建激励”或“拟合模型”以生成数据', w/2, h/2);
+    ctx.restore();
+    return;
+  }
+
+  const N = state.nSamples;
+  const tMax = state.t[N - 1];
+  const trainEnd = state.trainEnd || Math.floor(N * 0.75);
+  const valIdx = state.theta ? trainEnd : N;
+
+  /* ── Input subplot (top) ── */
+  const uTop = margin.top;
+  const uBot = margin.top + halfH;
+  const uH = halfH;
+
+  // Y range for input
+  let uMin = -5, uMax = 5;
+  if (state.u) {
+    const umn = state.u.reduce((a,b)=>Math.min(a,b), Infinity);
+    const umx = state.u.reduce((a,b)=>Math.max(a,b), -Infinity);
+    uMin = Math.floor(umn - 1);
+    uMax = Math.ceil(umx + 1);
+  }
+
+  function tux(t) { return margin.left + (t/tMax)*pw; }
+  function tuy(u) { return uBot - ((u-uMin)/(uMax-uMin))*uH; }
+
+  // Grid
+  ctx.strokeStyle = '#2a2a48'; ctx.lineWidth = 0.5;
+  for (let yv = Math.ceil(uMin); yv <= Math.floor(uMax); yv++) {
+    if (yv === 0) continue;
+    ctx.beginPath(); ctx.moveTo(margin.left, tuy(yv)); ctx.lineTo(margin.left+pw, tuy(yv)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#444466'; ctx.lineWidth = 1; ctx.setLineDash([4,6]);
+  ctx.beginPath(); ctx.moveTo(margin.left, tuy(0)); ctx.lineTo(margin.left+pw, tuy(0)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Validation split line
+  if (valIdx < N) {
+    ctx.strokeStyle = 'rgba(247,119,0,0.4)'; ctx.lineWidth = 1.5; ctx.setLineDash([3,5]);
+    const vx = tux(state.t[valIdx]);
+    ctx.beginPath(); ctx.moveTo(vx, uTop); ctx.lineTo(vx, h - margin.bottom); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Axes
+  ctx.strokeStyle = '#555577'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(margin.left, uTop); ctx.lineTo(margin.left, uBot); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(margin.left, uBot); ctx.lineTo(margin.left+pw, uBot); ctx.stroke();
+
+  // Input trace
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const sx = tux(state.t[i]), sy = tuy(state.u[i]);
+    i===0 ? ctx.moveTo(sx,sy) : ctx.lineTo(sx,sy);
+  }
+  ctx.stroke();
+
+  // Input axis labels
+  ctx.fillStyle = '#8888aa'; ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+  ctx.textAlign = 'left';
+  ctx.fillText('u(t) — PRBS', margin.left + 4, uTop + 14);
+
+  /* ── Output subplot (bottom) ── */
+  const yTop = margin.top + halfH + margin.mid;
+  const yBot = h - margin.bottom;
+  const yH = yBot - yTop;
+
+  // Y range for output
+  let yMin = Infinity, yMax = -Infinity;
+  for (let i = 0; i < N; i++) {
+    if (state.yTrue[i] < yMin) yMin = state.yTrue[i];
+    if (state.yTrue[i] > yMax) yMax = state.yTrue[i];
+  }
+  if (state.yFitTrain) {
+    for (let i = 0; i < N; i++) {
+      if (state.yFitTrain[i] < yMin) yMin = state.yFitTrain[i];
+      if (state.yFitTrain[i] > yMax) yMax = state.yFitTrain[i];
+    }
+  }
+  const yPad = (yMax - yMin) * 0.15 || 0.5;
+  yMin -= yPad; yMax += yPad;
+
+  function tyx(t) { return margin.left + (t/tMax)*pw; }
+  function tyy(y) { return yBot - ((y-yMin)/(yMax-yMin))*yH; }
+
+  // Grid for output
+  ctx.strokeStyle = '#2a2a48'; ctx.lineWidth = 0.5;
+  const yStep = (yMax - yMin) > 5 ? 1 : (yMax - yMin) > 2 ? 0.5 : 0.25;
+  for (let yv = Math.ceil(yMin/yStep)*yStep; yv <= yMax; yv += yStep) {
+    ctx.beginPath(); ctx.moveTo(margin.left, tyy(yv)); ctx.lineTo(margin.left+pw, tyy(yv)); ctx.stroke();
+  }
+
+  // Axes
+  ctx.strokeStyle = '#555577'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(margin.left, yTop); ctx.lineTo(margin.left, yBot); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(margin.left, yBot); ctx.lineTo(margin.left+pw, yBot); ctx.stroke();
+
+  // True output trace (always visible)
+  ctx.strokeStyle = '#d0d0e0'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const sx = tyx(state.t[i]), sy = tyy(state.yTrue[i]);
+    i===0 ? ctx.moveTo(sx,sy) : ctx.lineTo(sx,sy);
+  }
+  ctx.stroke();
+
+  // Fitted model trace
+  if (state.yFitTrain && state.theta) {
+    // Training portion
+    ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 2.5; ctx.shadowColor = '#4cc9f0'; ctx.shadowBlur = 2;
+    ctx.beginPath();
+    for (let i = 0; i < trainEnd; i++) {
+      const sx = tyx(state.t[i]), sy = tyy(state.yFitTrain[i]);
+      i===0 ? ctx.moveTo(sx,sy) : ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Validation portion
+    if (trainEnd < N) {
+      ctx.strokeStyle = '#06d6a0'; ctx.lineWidth = 2.5; ctx.shadowColor = '#06d6a0'; ctx.shadowBlur = 2;
+      ctx.beginPath();
+      const sx0 = tyx(state.t[trainEnd]), sy0 = tyy(state.yFitTrain[trainEnd]);
+      ctx.moveTo(sx0, sy0);
+      for (let i = trainEnd + 1; i < N; i++) {
+        const sx = tyx(state.t[i]), sy = tyy(state.yFitTrain[i]);
+        ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Validation shading
+    if (trainEnd < N) {
+      ctx.fillStyle = 'rgba(247,119,0,0.06)';
+      ctx.fillRect(tyx(state.t[trainEnd]), yTop, tyx(state.t[N-1]) - tyx(state.t[trainEnd]), yH);
+    }
+  }
+
+  // Axis labels
+  ctx.fillStyle = '#8888aa'; ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+  ctx.textAlign = 'right';
+  for (let yv = Math.ceil(yMin/yStep)*yStep; yv <= yMax; yv += yStep)
+    ctx.fillText(yv.toFixed(yStep<0.5?2:1), margin.left-6, tyy(yv)+4);
+  ctx.textAlign = 'left';
+  ctx.fillText('y(t)', margin.left + 4, yTop + 14);
+
+  // Legend on bottom plot
+  const lx = margin.left + 6, ly = yTop + 42;
+  ctx.fillStyle = '#d0d0e0'; ctx.fillText('— 真实 (隐藏对象)', lx, ly);
+  if (state.theta) {
+    ctx.fillStyle = '#4cc9f0'; ctx.fillText('— 拟合 (训练)', lx, ly + 16);
+    if (trainEnd < N) {
+      ctx.fillStyle = '#06d6a0'; ctx.fillText('— 预测 (验证)', lx, ly + 32);
+      ctx.fillStyle = 'rgba(247,119,0,0.6)'; ctx.fillText('验证区域', lx + 150, ly + 32);
+    }
+  }
+
+  // Time axis
+  ctx.fillStyle = '#8888aa'; ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+  ctx.textAlign = 'center';
+  for (let tv = 0; tv <= Math.ceil(tMax); tv += Math.max(1, Math.ceil(tMax/8)))
+    ctx.fillText(tv.toFixed(0), tyx(tv), yBot+12);
+  ctx.fillText('时间 [s]', margin.left+pw/2, yBot+12);
+
+  ctx.restore();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STEP RESPONSE COMPARISON PLOT
+   ═══════════════════════════════════════════════════════════════════════ */
+function drawStepPlot() {
+  const container = $('plotStep');
+  const { w, h, dpr } = resizeCanvas(canvasStep, container);
+  const ctx = ctxStep;
+  ctx.save(); ctx.scale(dpr, dpr);
+
+  const margin = { top: 30, right: 20, bottom: 38, left: 50 };
+  const pw = w - margin.left - margin.right, ph = h - margin.top - margin.bottom;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#1a1a2e'; ctx.fillRect(0, 0, w, h);
+
+  if (!state.stepHidden) {
+    ctx.fillStyle = '#8888aa'; ctx.font = '14px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'center';
+    ctx.fillText('拟合一个模型即可查看阶跃响应对比', w/2, h/2);
+    ctx.restore();
+    return;
+  }
+
+  const tMax = state.stepHidden.t[state.stepHidden.t.length - 1];
+  const t = state.stepHidden.t;
+  const yHid = state.stepHidden.y;
+  const yIdent = state.stepIdent ? state.stepIdent.y : null;
+
+  // Y range
+  let yMin = -0.2, yMax = Math.max(2, yHid.reduce((a,b)=>Math.max(a,b)) * 1.1);
+  if (yIdent) yMax = Math.max(yMax, yIdent.reduce((a,b)=>Math.max(a,b)) * 1.1);
+
+  function tx(tv) { return margin.left + (tv/tMax)*pw; }
+  function ty(yv) { return margin.top + ph - ((yv-yMin)/(yMax-yMin))*ph; }
+
+  // Grid
+  ctx.strokeStyle = '#2a2a48'; ctx.lineWidth = 0.5;
+  for (let tv = 0; tv <= Math.ceil(tMax); tv += Math.max(1, Math.ceil(tMax/8)))
+    { ctx.beginPath(); ctx.moveTo(tx(tv), margin.top); ctx.lineTo(tx(tv), margin.top+ph); ctx.stroke(); }
+  const yStep = (yMax-yMin) > 3 ? 0.5 : 0.25;
+  for (let yv = Math.ceil(yMin/yStep)*yStep; yv <= yMax; yv += yStep) {
+    if (Math.abs(yv - 1) < 0.001) continue;
+    ctx.beginPath(); ctx.moveTo(margin.left, ty(yv)); ctx.lineTo(margin.left+pw, ty(yv)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#444466'; ctx.lineWidth = 1; ctx.setLineDash([4,6]);
+  ctx.beginPath(); ctx.moveTo(margin.left, ty(1)); ctx.lineTo(margin.left+pw, ty(1)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Axes
+  ctx.strokeStyle = '#555577'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(margin.left, margin.top); ctx.lineTo(margin.left, margin.top+ph); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(margin.left, margin.top+ph); ctx.lineTo(margin.left+pw, margin.top+ph); ctx.stroke();
+
+  // Hidden plant trace
+  ctx.strokeStyle = '#d0d0e0'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < t.length; i++) {
+    const sx = tx(t[i]), sy = ty(Math.max(yMin, Math.min(yMax, yHid[i])));
+    i===0 ? ctx.moveTo(sx,sy) : ctx.lineTo(sx,sy);
+  }
+  ctx.stroke();
+
+  // Identified model trace
+  if (yIdent) {
+    ctx.strokeStyle = '#06d6a0'; ctx.lineWidth = 2.5; ctx.shadowColor = '#06d6a0'; ctx.shadowBlur = 3;
+    ctx.beginPath();
+    for (let i = 0; i < t.length; i++) {
+      const sx = tx(t[i]), sy = ty(Math.max(yMin, Math.min(yMax, yIdent[i])));
+      i===0 ? ctx.moveTo(sx,sy) : ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // Labels
+  ctx.fillStyle = '#8888aa'; ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+  ctx.textAlign = 'center';
+  for (let tv = 0; tv <= Math.ceil(tMax); tv += Math.max(1, Math.ceil(tMax/8)))
+    ctx.fillText(tv.toFixed(0), tx(tv), margin.top+ph+16);
+  ctx.fillText('时间 [s]', margin.left+pw/2, margin.top+ph+34);
+  ctx.textAlign = 'right';
+  for (let yv = Math.ceil(yMin/yStep)*yStep; yv <= yMax; yv += yStep)
+    ctx.fillText(yv.toFixed(yStep<0.5?2:1), margin.left-8, ty(yv)+4);
+  ctx.save();
+  ctx.translate(14, margin.top+ph/2); ctx.rotate(-Math.PI/2); ctx.fillText('输出', 0, 0);
+  ctx.restore();
+
+  // Legend
+  const lx = margin.left + 6, ly = margin.top + 10;
+  ctx.fillStyle = '#d0d0e0'; ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+  ctx.textAlign = 'left';
+  ctx.fillText('— 隐藏对象', lx + 8, ly + 6);
+  if (yIdent) {
+    ctx.fillStyle = '#06d6a0';
+    ctx.fillText('— 辨识模型', lx + 8, ly + 22);
+  }
+
+  ctx.restore();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   INSIGHT PANEL
+   ═══════════════════════════════════════════════════════════════════════ */
+function updateInsight() {
+  const msgs = [];
+  if (!state.plant) {
+    msgs.push('尚未加载被控对象。点击“新建对象”开始。');
+  } else if (!state.theta) {
+    msgs.push('被控对象隐藏在黑箱之后。选择一种模型结构并点击“拟合模型”，从输入/输出数据中估计它的参数。');
+    msgs.push('PRBS 激励了所有频率，从而揭示出对象的动态特性。');
+  } else {
+    const trainGood = state.trainRMSE < 0.3;
+    const valGood = state.valRMSE < 0.5;
+    if (trainGood && valGood) {
+      msgs.push('拟合良好！训练 RMSE='+state.trainRMSE.toFixed(3)+', 验证 RMSE='+state.valRMSE.toFixed(3)+'。该模型结构很好地捕捉了对象的动态特性。');
+      msgs.push('R²='+state.r2.toFixed(4)+' — 模型解释了输出方差的绝大部分。');
+    } else if (trainGood && !valGood) {
+      msgs.push('过拟合 (overfitting)：训练误差低 (RMSE='+state.trainRMSE.toFixed(3)+') 但验证误差高 (RMSE='+state.valRMSE.toFixed(3)+')。请尝试更简单的模型或更多数据。');
+    } else if (!trainGood && valGood) {
+      msgs.push('反常：验证集表现优于训练集。验证数据可能更易于预测。');
+    } else {
+      msgs.push('拟合较差。训练 RMSE='+state.trainRMSE.toFixed(3)+', 验证 RMSE='+state.valRMSE.toFixed(3)+'。所选模型结构可能与隐藏对象不匹配。请尝试不同阶次或加入延迟。');
+    }
+    if (state.condNum > 1e8) {
+      msgs.push('回归病态 (cond ≈ '+state.condNum.toExponential(1)+')。数据可能不满足持续激励 — 请尝试更长的 PRBS 或更高的幅值。');
+    }
+    const structStr = 'ARX('+state.na+','+state.nb+','+ state.nk+')';
+    msgs.push('辨识所得模型：'+structStr+'，含 '+ (state.na+state.nb)+' 个参数。对比下方的阶跃响应进行验证。');
+  }
+  $('insightText').textContent = msgs.join(' · ');
+  $('insightIcon').textContent = state.theta ? (state.trainRMSE < 0.3 ? '✅' : '🔍') : '💡';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   UPDATE UI READOUTS
+   ═══════════════════════════════════════════════════════════════════════ */
+function fmtVal(v, decimals) {
+  if (!isFinite(v)) return '—';
+  return v.toFixed(decimals);
+}
+function updateReadouts() {
+  if (state.theta) {
+    $('rvTrainRMSE').textContent = fmtVal(state.trainRMSE, 4);
+    $('rvValRMSE').textContent = fmtVal(state.valRMSE, 4);
+    $('rvR2').textContent = fmtVal(state.r2, 4);
+    const c = state.condNum;
+    $('rvCond').textContent = isFinite(c) ? (c > 1e6 ? c.toExponential(2) : c.toFixed(2)) : '—';
+
+    // Color-code
+    $('rvTrainRMSE').style.color = state.trainRMSE < 0.1 ? 'var(--accent)' : state.trainRMSE < 0.5 ? 'var(--orange)' : 'var(--warn)';
+    $('rvValRMSE').style.color = state.valRMSE < 0.3 ? 'var(--accent)' : state.valRMSE < 1.0 ? 'var(--orange)' : 'var(--warn)';
+    $('rvR2').style.color = state.r2 > 0.9 ? 'var(--accent)' : state.r2 > 0.7 ? 'var(--orange)' : 'var(--warn)';
+    $('rvCond').style.color = state.condNum < 1e4 ? 'var(--accent)' : state.condNum < 1e8 ? 'var(--orange)' : 'var(--warn)';
+
+    // Identified TF string
+    const s = [];
+    if (state.na > 0) {
+      s.push('y[k] =');
+      for (let i = 0; i < state.na; i++) {
+        const a = -state.theta[i];
+        s.push((a>=0&&i>0?' + ':' ') + a.toFixed(3) + '·y[k-'+(i+1)+']');
+      }
+    }
+    for (let i = 0; i < state.nb; i++) {
+      const b = state.theta[state.na + i];
+      s.push((b>=0?' + ':' ') + b.toFixed(3) + '·u[k-'+(state.nk+i)+']');
+    }
+    $('identTFEq').textContent = s.join('');
+    $('identTFEq').style.color = 'var(--accent2)';
+  } else {
+    $('rvTrainRMSE').textContent = '—'; $('rvValRMSE').textContent = '—';
+    $('rvR2').textContent = '—'; $('rvCond').textContent = '—';
+    $('rvTrainRMSE').style.color = 'var(--text-dim)'; $('rvValRMSE').style.color = 'var(--text-dim)';
+    $('rvR2').style.color = 'var(--text-dim)'; $('rvCond').style.color = 'var(--text-dim)';
+    $('identTFEq').textContent = '尚未拟合';
+    $('identTFEq').style.color = 'var(--text-dim)';
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SLIDER VALUE DISPLAY
+   ═══════════════════════════════════════════════════════════════════════ */
+function syncSliders() {
+  $('prbsAmpVal').textContent = parseFloat($('prbsAmp').value).toFixed(1);
+  $('prbsBitVal').textContent = $('prbsBit').value;
+  $('prbsLenVal').textContent = $('prbsLen').value;
+  $('valSplitVal').textContent = $('valSplit').value + '%';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MAIN DRAW
+   ═══════════════════════════════════════════════════════════════════════ */
+function drawAll() {
+  try {
+    syncSliders();
+    updateReadouts();
+    drawIOPlot();
+    drawStepPlot();
+    updateInsight();
+  } catch (e) {
+    console.error('drawAll error:', e);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   EVENT BINDINGS
+   ═══════════════════════════════════════════════════════════════════════ */
+$('btnNewPlant').addEventListener('click', () => {
+  selectRandomPlant();
+  excitePlant();
+  drawAll();
+});
+
+$('btnReveal').addEventListener('click', () => {
+  if (!state.plant) return;
+  state.revealed = !state.revealed;
+  if (state.revealed) {
+    $('plantBadge').textContent = state.plant.name;
+    $('hiddenTF').style.display = 'block';
+    $('hiddenTFEq').textContent = state.plant.tfLabel;
+  } else {
+    $('plantBadge').textContent = '被控对象 ?';
+    $('hiddenTF').style.display = 'none';
+  }
+});
+
+$('btnExcite').addEventListener('click', () => {
+  if (!state.plant) selectRandomPlant();
+  excitePlant();
+  state.theta = null;
+  state.yFitTrain = null;
+  state.stepIdent = null;
+  drawAll();
+});
+
+$('btnFit').addEventListener('click', () => {
+  $('btnFit').textContent = '拟合中…';
+  $('btnFit').disabled = true;
+  // Run asynchronously so the browser can update the UI
+  setTimeout(() => {
+    try {
+      if (!state.yTrue) excitePlant();
+      fitModel();
+      drawAll();
+    } finally {
+      $('btnFit').textContent = '拟合模型';
+      $('btnFit').disabled = false;
+    }
+  }, 10);
+});
+
+// Sliders
+$('prbsAmp').addEventListener('input', () => { syncSliders(); });
+$('prbsBit').addEventListener('input', () => { syncSliders(); });
+$('prbsLen').addEventListener('input', () => { syncSliders(); });
+$('valSplit').addEventListener('input', () => { syncSliders(); });
+
+// Re-draw on slider changes that don't need re-simulation
+$('valSplit').addEventListener('change', () => {
+  if (state.yTrue) {
+    fitModel();
+    drawAll();
+  }
+});
+
+$('modelStructure').addEventListener('change', () => {
+  if (state.yTrue) {
+    fitModel();
+    drawAll();
+  }
+});
+
+// Resize handler
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(drawAll, 100); });
+
+/* ═══════════════════════════════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════════════════════════════ */
+selectRandomPlant();
+excitePlant();
+drawAll();
+</script>
+</body>
+</html>

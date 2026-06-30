@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Youla 参数化：为何控制器设计可以是一个凸问题</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="index.html">&larr; Back to simulators</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# Youla 参数化：为何控制器设计可以是一个凸问题
+
+**你一定体会过这种挫败感：调一个 PID 回路，把增益调得稍微高了一点，系统就开始振荡。再调高一点，系统就失稳了。设计控制器就像在雷区里行走——一步走错，整个回路就炸了。Youla 参数化（Youla parameterization）消除了这片雷区。它给了你一个可以自由旋转的旋钮 $Q(s)$。无论你怎么转——只要 $Q(s)$ 是稳定的，闭环就保证稳定。毫不夸张地说，这是线性控制理论中最重要的结构性结果。**
+
+---
+
+## 1. 你早已熟悉的那个问题
+
+你调过 PID 回路。你知道套路：增大 $K_p$，响应变快。再增大，出现超调。再多一点——振荡。太多——失稳。
+
+根本性的困难在于：**每次你改动控制器，都冒着让闭环失稳的风险。** 能用的增益集合是一扇狭窄的窗口。越过边界，极点就跨进右半平面。没有任何预警信号，没有平缓的性能退化——只有失稳。
+
+这不是 PID 的问题，而是*反馈*的问题。任何控制器设计方法——LQR、H∞、极点配置——都面临同样的约束：控制器 $K(s)$ 必须镇定被控对象 $G(s)$。正是这个稳定性约束让控制器设计变得困难。它是潜伏在每一个优化问题内部的非凸约束。
+
+Youla 参数化（1976）提出了一个不同的问题。它不问"找出一个好的 $K(s)$"，而问：**镇定 $G(s)$ 的*所有* $K(s)$ 构成的集合是什么？** 如果我们能完整地刻画这个集合，并且这个刻画足够简单、可以在其上搜索，那么我们就把一个有约束的问题变成了无约束的问题。
+
+答案——这正是该结果——是：这个集合可由单个自由传递函数 $Q(s)$ 来参数化。任取一个稳定的 $Q(s)$，任何一个都行。把它代入一个公式，输出的就是一个镇定控制器。改变 $Q(s)$，你就得到一个不同的控制器。每一个镇定控制器都活在这个参数化里。**稳定性变成了表示形式的一种属性，而不再是一个需要去强制满足的约束。**
+
+---
+
+## 2. Youla 之前：IMC 与稳定对象的情形
+
+让我们先用较简单的情形建立直觉。假设被控对象 $G(s)$ 是稳定的。（大多数过程控制对象都是：一阶惯性环节、二阶过阻尼系统、带些许阻尼的积分器。）下面是一个思想实验。
+
+### 2.1 完美的控制器会是什么样？
+
+如果你拥有被控对象的完美模型，没有扰动，没有不确定性——什么样的控制器能让 $y(t)$ 精确跟踪 $r(t)$？
+
+答案：$K(s) = G^{-1}(s)$。闭环变成 $T = GK/(1+GK) = GG^{-1}/(1+GG^{-1}) = 1/(1+1) = 1/2$。嗯——并不完全等于 1。反馈结构本身就阻止了完美求逆。在标准反馈回路里，你不能简单地令 $K = G^{-1}$。
+
+但如果我们重构这个回路呢？
+
+### 2.2 IMC 结构
+
+内模控制（Internal Model Control，IMC）重新排布了方框图：
+
+```
+                ┌─────────┐
+    r ──(+)──→  │  Q(s)   │──→ u ──┬──→ [G(s)] ──→ y
+         ↑      └─────────┘        │
+         │                         │
+         │                    ┌─────────┐
+         └──(-)───────────────│ G̃(s)    │
+           (y − ŷ)            └─────────┘
+```
+
+下面是其中发生的事情：
+
+- $Q(s)$ 接收 $r - (y - \hat{y})$ 并产生控制信号 $u$
+- $u$ 一分为二：一份驱动真实对象 $G(s)$，另一份驱动内部模型 $\tilde{G}(s)$
+- $\tilde{G}(s)$ 预测对象*应该*产生的输出：$\hat{y} = \tilde{G}(s) \cdot u$
+- 反馈信号是 $y - \hat{y}$——实际输出与预测输出之差
+- 这个差值从参考 $r$ 中被减去
+
+如果模型是完美的（$\tilde{G} = G$），那么 $y - \hat{y} = d$，即对象输出端的扰动。反馈通路只携带**扰动**。参考 $r$ 经过 $Q$ 和 $G$ 走的是一条纯前馈通路——根本没有反馈回路！
+
+$$y = G Q \, r + (1 - G Q) \, d$$
+
+此闭环是**开环稳定**的。不存在会失稳的隐藏反馈回路。只要 $Q(s)$ 本身稳定，整个系统就稳定。
+
+### 2.3 IMC 的设计旋钮
+
+现在设计问题变得无比简单：
+
+1. 对对象模型作因式分解：$G(s) = G_+(s) \, G_-(s)$
+   - $G_+(s)$ 包含右半平面（RHP）零点和时延——这些你**无法**求逆（对 RHP 零点求逆会得到不稳定的控制器；对时延求逆会得到非因果的预测器）
+   - $G_-(s)$ 是可逆的部分——最小相位、稳定
+2. 选取 $Q(s) = G_-^{-1}(s) \, F(s)$
+   - $F(s)$ 是一个**由你自行选择**的低通滤波器
+   - $F(s)$ 必须是正则的（分母阶数 ≥ 分子阶数），从而 $Q(s)$ 是可实现的
+3. 从参考到输出的闭环响应为：$T(s) = G_+(s) \, F(s)$
+
+把最后一行再读一遍。**你通过选择一个滤波器，直接塑造了闭环传递函数。** 想要一阶响应？$F(s) = 1/(\tau s + 1)$。想要 Butterworth？$F(s) = 1/(s^2 + \sqrt{2}s + 1)$。控制器 $Q(s)$ 自动随之确定。
+
+如果这还不让你觉得了不起，想想你平常是怎么设计控制器的：选增益、仿真、检查稳定裕度、迭代。而 IMC 说：选你想要的闭环响应，控制器就被确定了。无需迭代。无需稳定性检查。它们都已内建其中。
+
+### 2.4 如果对象不稳定怎么办？
+
+问题就在这里。如果 $G(s)$ 在 RHP 有一个极点，那么并联的模型 $\tilde{G}(s)$ 会发散。它的输出无界增长。反馈信号 $y - \tilde{G}u$ 携带的就不只是扰动，还有一个指数增长的建模误差。这套结构就崩溃了。
+
+这正是 Youla 登场的地方。问题变成了：**我们能把 IMC 的思想推广到不稳定对象上吗？** 当对象本身不稳定时，我们还能否做到"任取一个稳定的 Q，就得到一个镇定控制器"？
+
+---
+
+## 3. Youla：把这种魔法推广到不稳定对象
+
+### 3.1 关键思想：把不稳定性分解出来
+
+被控对象 $G(s)$ 可能不稳定，但我们可以把它写成**两个稳定传递函数之比**：
+
+$$G(s) = \frac{N(s)}{M(s)}$$
+
+其中 $N(s)$ 和 $M(s)$ 都是稳定的。这就是**互质分解（coprime factorization）**。"互质"意味着 $N$ 和 $M$ 在 RHP 中不共享任何公共零点——不存在会掩盖某种不稳定性的隐藏对消。
+
+如何求出一个互质分解？有一个标准技巧：任取一个阶数足够高的稳定多项式 $d(s)$，并令：
+
+$$N(s) = \frac{b(s)}{d(s)}, \qquad M(s) = \frac{a(s)}{d(s)}$$
+
+其中 $G(s) = b(s)/a(s)$ 是原始对象。$N$ 和 $M$ 都稳定，因为它们共享同一个稳定分母 $d(s)$。
+
+**例子：** $G(s) = \frac{1}{s-1}$。分母多项式 $a(s) = s-1$ 有一个 RHP 根。选择 $d(s) = s+1$（稳定）。于是：
+
+$$N(s) = \frac{1}{s+1}, \qquad M(s) = \frac{s-1}{s+1}$$
+
+两者都稳定。且 $N/M = 1/(s-1) = G(s)$。位于 $s=1$ 的不稳定极点现在被装进了 $M(s)$ 里面——但 $M(s)$ 本身是稳定的（$s=1$ 处的极点在 $M$ 中变成了一个零点，而 $1/M$ 在那里有一个极点，这没问题——只是 $M$ 自身不能有 RHP 极点）。
+
+### 3.2 参数化公式
+
+现在我们还需要一种成分：**任意一个**镇定控制器 $K_0(s)$。这是"锚点"。你可以从 PID 整定、LQR，甚至纯试凑中得到它——它不需要好，只需要能镇定 $G$。把它用同样的方式分解：
+
+$$K_0(s) = \frac{U_0(s)}{V_0(s)}$$
+
+Youla 参数化于是断言：**每一个**镇定 $G$ 的控制器都可以写成：
+
+$$K(s) = \frac{U_0(s) + M(s) \, Q(s)}{V_0(s) - N(s) \, Q(s)}$$
+
+其中 $Q(s)$ 是**任意稳定的正则传递函数**。
+
+就是这样。这就是那个结果。任取一个稳定的 $Q$，得到一个镇定控制器。稳定性约束已被吸收进了结构之中。
+
+### 3.3 这个公式从何而来？（是直觉，不是证明）
+
+别被这个公式吓到。如果我们仔细想想，它的结构其实很自然：
+
+- $K_0(s) = U_0/V_0$ 是我们的锚点——一个已知的镇定控制器
+- 我们想修改它而不破坏稳定性
+- 在分子上加 $M(s)Q(s)$、从分母上减 $N(s)Q(s)$，保持了某种数学关系不变（Bezout 恒等式：$U_0 V_0^{-1}$ 与 $N M^{-1}$ 是"相容的"）
+- 自由参数 $Q(s)$ 在锚点周围探索整个镇定控制器空间
+
+可以这样理解：$K_0$ 是一个安全点。$Q(s)$ 是我们可以移动的方向。该公式保证了 **$Q$ 空间中的每一个方向都对应一个镇定控制器**。不存在"坏"方向。稳定 $Q$ 构成的空间与镇定 $K$ 构成的空间一一对应。
+
+### 3.4 一步步走完一个完整例子
+
+让我们走一遍不稳定对象 $G(s) = 1/(s-1)$。
+
+**第 1 步：互质分解。**
+
+$$N(s) = \frac{1}{s+1}, \qquad M(s) = \frac{s-1}{s+1}$$
+
+两者都稳定。✓
+
+**第 2 步：找一个锚点控制器。** 采用增益 $K$ 的闭环为 $K/(s-1) / (1 + K/(s-1)) = K/(s - 1 + K)$。极点位于 $s = 1 - K$。为保证稳定，需要 $1 - K < 0$，即 $K > 1$。取 $K_0 = 3$：
+
+$$K_0(s) = 3, \qquad U_0(s) = 3, \quad V_0(s) = 1$$
+
+**第 3 步：写出参数化。**
+
+$$K(s) = \frac{3 + \frac{s-1}{s+1}Q(s)}{1 - \frac{1}{s+1}Q(s)}$$
+
+**第 4 步：试几个 $Q$。**
+
+| $Q(s)$ | 所得的 $K(s)$ | 它是什么 |
+|--------|------------------|------------|
+| $Q = 0$ | $K = 3$ | 锚点——纯增益 |
+| $Q = 1$ | $K = \frac{3(s+1) + (s-1)}{s+1 - 1} = \frac{4s+2}{s} = 4 + \frac{2}{s}$ | 一个 PI 控制器！$K_p = 4$，$K_i = 2$ |
+| $Q = -2$ | $K = \frac{3(s+1) - 2(s-1)}{s+1 + 2} = \frac{s+5}{s+3}$ | 一个超前-滞后补偿器 |
+| $Q = \frac{5}{s+2}$ | $K = \frac{3 + \frac{s-1}{s+1}\frac{5}{s+2}}{1 - \frac{1}{s+1}\frac{5}{s+2}} = \frac{3(s+1)(s+2) + 5(s-1)}{(s+1)(s+2) - 5}$ | 一个二阶动态控制器 |
+
+上面每一个都镇定 $G(s) = 1/(s-1)$。无需任何检查。只要 $Q$ 稳定，$K$ 就镇定 $G$。就这么简单。
+
+注意一件了不起的事：$Q = 1$（一个常数——最简单的可能选择）给了我们一个 PI 控制器。整个 PID 家族都活在 Youla 参数化之中，对应于低阶 $Q$ 在 $Q$ 空间中的那些点。
+
+---
+
+## 4. 为何这改变了一切：凸性
+
+真正的回报不只是稳定性得到了保证，而是**设计目标**身上所发生的事情。
+
+### 4.1 所有闭环映射都是 $Q$ 的仿射函数
+
+写下任意一个闭环传递函数——参考到输出、扰动到误差、噪声到控制。每一个都具有如下形式：
+
+$$T(s) = T_0(s) + T_1(s) \cdot Q(s) \cdot T_2(s)$$
+
+其中 $T_0, T_1, T_2$ 是**固定的**——它们只依赖于 $G$ 和 $K_0$，不依赖于 $Q$。
+
+这是一种**仿射（affine）**关系（线性加常数）。而仿射函数有一个奇妙的性质：如果你的目标关于 $T$ 是凸的，那么它关于 $Q$ 也是凸的。如果它关于 $Q$ 是凸的，你就能用标准优化求得全局最优——没有局部极小、没有启发式技巧、没有"换不同的初值再碰碰运气"。
+
+### 4.2 哪些目标是凸的？
+
+| 目标 | 范数 | 关于 $Q$ 凸？ | 它产生的控制器 |
+|-----------|------|----------------|----------------------|
+| 总误差能量 | H₂ | 是 | LQG / H₂ 最优 |
+| 频率响应峰值 | H∞ | 是 | H∞ 最优 |
+| 加权 H₂ | 带权 H₂ | 是 | 带频率加权的 LQG |
+| 混合 H₂/H∞ | 二者 | 是 | 多目标最优 |
+| 跟踪误差 + 控制能量 | H₂ | 是 | 标准 LQR 哲学 |
+| 低频处 $\|1 - T\|$ | H∞ | 是 | 回路成形 H∞ |
+
+任何你合理地想要在一个线性系统上优化的范数，关于闭环传递函数都是凸的——因而关于 $Q$ 也是凸的。
+
+### 4.3 控制器设计变成一个凸优化问题
+
+Youla 之前："在 $K$ 镇定 $G$ 的约束下，找出使 $\|W S\|_\infty$ 最小化的 $K(s)$。" 这是一个非凸、有约束的优化。很丑陋。
+
+Youla 之后："找出使 $\|W S(Q)\|_\infty$ 最小化的稳定 $Q(s)$。" 这是一个**无约束的凸优化**。你可以用 Riccati 方程（H₂ 情形）、线性矩阵不等式（H∞ 情形）、甚至频域里的梯度下降来求解它。
+
+这就是 H∞ 控制之所以能成为一个实用工具的原因。Zames（1981）意识到：如果你通过 Youla 参数化把所有镇定控制器都参数化出来，那么 H∞ 问题就变成了关于 $Q$ 的一个凸优化。求解它需要 DGKF 状态空间解（1989），它后来成为了 MATLAB 的 `hinfsyn`。这条链条是：**Youla/Kucera（1975–76）→ Zames（1981）→ DGKF（1989）→ 此后设计出的每一个鲁棒控制器。**
+
+---
+
+## 5. 统一视角：所有控制器都是 $Q$ 空间中的点
+
+一旦你透过 Youla 的视角看待控制器，一切都统一了起来。
+
+| 控制器 | 它如何选取 $Q$ |
+|-----------|------------------|
+| **PID** | 把 $Q$ 限制为低阶（2 个零点 ≈ 二阶 $Q$）。简单、可实现、在任何范数意义下都不最优——但你*可以通过在低阶 $Q$ 上优化来找出使 H₂ 最小化的那个 PID*。 |
+| **LQR/LQG** | 选取 $Q$ 以最小化某个加权闭环映射的 H₂ 范数。Riccati 方程精确地求解了这个问题。 |
+| **H∞** | 选取 $Q$ 以最小化 H∞ 范数——最坏情形频率响应的峰值幅值。它直接处理模型不确定性。 |
+| **MPC** | 在每个时间步求解一个有约束的 QP。这等价于选取一个**时变的** $Q(s)$——预测时域与约束决定了隐式选中的是哪个 $Q$。 |
+| **IMC** | 稳定对象的特例：$N = G, M = I$。$Q$ 被自由选取，常取为 $G_-^{-1}F$。 |
+
+它们都活在同一个空间里。区分它们的，是它们所优化的**目标**，以及它们对 $Q$ 所施加的**结构**。这些控制器看起来不同，是因为它们求解的是不同的问题——但在数学上，它们是同一个凸集中的点。
+
+### 5.1 这赋予你的几项实用"超能力"
+
+**无扰切换（Bumpless transfer）。** 你有两个控制器——一个针对大误差的激进控制器，一个针对精细定位的温和控制器。在它们之间切换通常会引起一个瞬态（积分器状态对不上）。在 $Q$ 空间里，作线性插值：$Q_\alpha = (1-\alpha)Q_1 + \alpha Q_2$。每一个中间的 $Q_\alpha$ 都稳定，所以每一个中间的控制器都镇定。**平滑切换，且每一点处都保证稳定。**
+
+**在线自适应。** 对象会变化（老化、负载变化、工作点漂移）。利用实时数据在线更新 $Q$。只要你约束 $Q$ 保持稳定，控制器就保持镇定。无需重新求解整个设计问题——只需在 $Q$ 空间中移动。
+
+**理解你的控制器到底在做什么。** 每一个镇定控制器都是对应于*某个* $Q$ 的 Youla 参数化。如果你有一个用其它方法设计的控制器，你可以反推出它的 $Q$，看看它实际上在优化什么。这往往会揭示出：某个控制器其实"暗中"对某种你没意识到自己在用的加权而言是 H₂ 最优的。
+
+---
+
+## 6. 代价：阶数爆炸
+
+确实有一个真实的局限。所得控制器的阶数为：
+
+$$\text{order}(K) = \text{order}(Q) + \text{order}(G)$$
+
+如果你在高阶 $Q$ 上优化（理论上允许），你就会得到一个高阶控制器。一个 20 阶控制器在数学上是最优的。但它也根本无法在 PLC 上实现。
+
+实用的变通办法：
+
+- **优化时把 $Q$ 限制为低阶。** 次优，但可实现。
+- **先设计全阶控制器，再降阶。** 平衡截断和 Hankel 范数逼近能把一个 20 阶控制器降到 4 阶，而性能损失极小。
+- **对稳定对象使用 IMC 结构。** 控制器阶数等于滤波器阶数 + 对象阶数。选一个二阶滤波器，就得到一个"二阶 + 对象阶数"的控制器。这就是 IMC 在过程控制中流行的原因——实现是直接的。
+
+这个局限是真实的，但它是一个*计算*问题，而非理论问题。参数化本身是精确的。
+
+---
+
+## 7. 更深层的意义
+
+让我告诉你为什么这个结果的意义超越了数学本身。
+
+在大多数工程领域，我们靠迭代来设计：提出一个方案、测试它、调整、重复。可能的设计空间极其庞大且认识不清。我们依靠经验、启发式和运气去找到好的方案。
+
+Youla 参数化做了一件罕见的事：它**绘出了整个设计空间的地图**。它以数学上的确定性告诉你：每一个镇定控制器都活在一个由单个自由函数参数化的集合里。那个集合是凸的——没有隐藏的山谷，没有虚假的山峰。你可以满怀信心地在其上优化。
+
+这就是**炼金术与化学**之间的区别。在 Youla 之前，控制器设计是一门手艺：一位有经验的工程师可以做出好结果，但无法保证你找到了最好的那个，没有系统化的方式去权衡相互竞争的目标，也没有证据表明你的解是最优的。在 Youla 之后，它成了一个凸优化问题。你可以证明最优性。你可以保证鲁棒性。你可以将设计自动化。
+
+这就是为什么五十年之后，这个结果依然坐镇于每一本鲁棒控制教材以及每一次 `hinfsyn` 调用的根基之处。它不只是巧妙的数学——它是那个把控制设计从艺术变成工程的结果。
+
+---
+
+## 8. 与本项目的联系
+
+| 文档 | 与 Youla 的联系 |
+|-----|---------------------|
+| `bellman_to_lqr.md` | LQR 最小化 H₂ 范数——Youla 证明了这是一个凸问题，正因如此唯一的全局解才存在 |
+| `care_vs_dare.md` | Riccati 方程在 $Q$ 上求解 H₂ 问题——连续时间（CARE）或离散时间（DARE），结构相同 |
+| `core_problems_controller_design.md` | 问题 #4（模型不确定性）催生了 H∞——H∞ 之所以存在，是因为 Youla 使优化变凸 |
+| `ip_controller.md` | 从 PI 到 IP 是 $Q$ 空间中的一次移动：某个 $Q$ 把闭环零点从补灵敏度函数中移除 |
+| `from_lp_to_qp_to_lqr.md` | MPC 中的 QP 在每个时间步选取 $Q$——Youla 保证可能的控制器集合在每一步都是凸的 |
+| `index.html` | 从 PID 到 LQR 再到 MPC 的演进，是穿越 $Q$ 空间的一段历程：在同一个凸集之上施加日益精巧的目标 |
+
+---
+
+## 9. 延伸阅读
+
+**从这里开始——最易上手：**
+- Doyle, J.C., Francis, B.A., Tannenbaum, A.R. (1992). *Feedback Control Theory.* Macmillan. 第 5 章。网上有免费 PDF。为本科生写就；对 Youla 及其与 H∞ 之联系最清晰的阐述。
+
+**应用类参考：**
+- Skogestad, S. & Postlethwaite, I. (2005). *Multivariable Feedback Control*, 2nd ed. Wiley. 第 4–5 章。从 IMC 到 Youla 的演进，附设计实例与 MATLAB 代码。
+
+**完整的数学论述：**
+- Zhou, K., Doyle, J.C., Glover, K. (1996). *Robust and Optimal Control.* Prentice-Hall. 第 16–17 章。无所不包——Youla、互质分解、H₂、H∞、模型降阶。
+
+**原始论文（供历史兴趣之用）：**
+- Youla, D.C., Jabr, H.A., Bongiorno, J.J. (1976). "Modern Wiener-Hopf design of optimal controllers — Part II." *IEEE Trans. Automatic Control*, 21(3), 319–338.
+- Zames, G. (1981). "Feedback and optimal sensitivity." *IEEE Trans. Automatic Control*, 26(2), 301–320. — 这篇论文将 Youla 与 H∞ 连接起来，开创了鲁棒控制。
+
+**IMC 的起源：**
+- Garcia, C.E. & Morari, M. (1982). "Internal model control. 1. A unifying review and some new results." *Ind. Eng. Chem. Process Des. Dev.*, 21(2), 308–323.
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>
