@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>抗积分饱和：为什么你的积分器正在试图杀死你</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="index.html">&larr; Back to simulators</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# 抗积分饱和：为什么你的积分器正在试图杀死你
+
+**你的控制器在计算控制信号时，仿佛自己拥有无限的控制权限。但它没有。执行器会饱和。控制器对这一事实视而不见，继续在它的内部状态里累积误差。当饱和最终结束时，那个被"卷起来"的状态像一根突然松开的盘簧一样，一下子全部倾泻进被控对象——巨大的超调、长时间的振荡，有时甚至彻底失稳。抗积分饱和 (anti-windup) 就是把真相告诉控制器的艺术："你其实并没有真的施加那个量。"**
+
+---
+
+## 1. 每个控制器都在对自己撒的谎
+
+每个反馈控制器都在一个不言自明的假设下工作：**它计算出来的控制信号，就是被控对象实际收到的控制信号。** 用数学形式表达：
+
+$$u_{\text{applied}}(t) = u_{\text{computed}}(t)$$
+
+只要执行器发生饱和，这个等式就是错的。电机驱动器的输出不可能超过它的直流母线电压。阀门开度不能超过 100%，也不能关到 0% 以下。推进器有最大推力。加热器有最大功率。
+
+真实的关系是：
+
+$$u_{\text{applied}} = \text{sat}(u_{\text{computed}}) = \begin{cases} u_{\max} & \text{if } u_{\text{computed}} > u_{\max} \\ u_{\text{computed}} & \text{if } u_{\min} \leq u_{\text{computed}} \leq u_{\max} \\ u_{\min} & \text{if } u_{\text{computed}} < u_{\min} \end{cases}$$
+
+控制器拥有内部状态——积分器、观测器估计值、滤波器记忆——这些状态是基于 $u_{\text{computed}}$ 演化的，而不是 $u_{\text{applied}}$。当 $u_{\text{computed}} \neq u_{\text{applied}}$ 时，控制器内部的"现实"就与被控对象物理上的现实发生了偏离。正是这种偏离造成了积分饱和 (windup)。
+
+### 1.1 先看一个具体例子，再谈任何数学
+
+设想你正开着一辆带定速巡航的汽车。你把车速设定为 100 km/h。然后你遇到一个陡坡。控制器看到车速在下降，于是加大油门。再大。再大。油门踩到底——开度 100%。可车速仍然掉到了 85 km/h，因为发动机功率不够。
+
+控制器的积分器还在继续运行。误差仍然是 15 km/h。把 15 km/h 积分 30 秒——这是一个巨大的累积值。积分器"卷起来了 (winds up)"。
+
+现在你翻过了坡顶。汽车在下坡时开始加速。误差越过零点——你的车速现在已经超过 100 km/h 了。但积分器在"加油门"的方向上卷得很深。它需要好几秒才能退绕。在这期间，油门一直大开。在积分器放完电之前，你超调到了 120 km/h。然后它又往相反方向卷起来。于是你开始振荡。
+
+定速巡航失效，不是因为整定得不好。它失效，是因为它的内部状态变得与物理现实不一致了。**这就是积分器饱和 (integrator windup)。**
+
+---
+
+## 2. 为什么偏偏是积分器成了问题
+
+比例项没有记忆：
+
+$$u_P(t) = K_p \, e(t)$$
+
+当误差变化时，$u_P$ 立刻随之变化。如果执行器饱和了，$u_P$ 在某一时刻取值错误，并不会影响下一时刻。
+
+微分项有衰减的记忆——它的脉冲响应会逐渐消失：
+
+$$u_D(t) = K_d \, \dot{e}(t)$$
+
+它不会累积出一个持久的偏置。
+
+积分器则不同：
+
+$$u_I(t) = \int_0^t K_i \, e(\tau) \, d\tau$$
+
+每一个误差采样都会被加进一个累加器。这个累加器是一个**状态变量**——只要误差保持同一个符号，它就会无界地增长。在线性工作区里，这恰恰是你想要的：持续存在的误差应当产生越来越大的控制作用。但在饱和期间，无论积分器怎么动，误差都*照样*存在——执行器已经满负荷了。积分器在做无用功式的累积。
+
+当误差最终变号时，积分器并不会瞬间跳到一个新值。它是个状态变量——它只能缓慢变化，变化速率正比于 $K_i e(t)$。一个卷得很深的积分器，可能要花几秒甚至几分钟才能退绕。在这段时间里，控制信号一直饱和在错误的方向上，从而产生典型的积分饱和特征：**巨大的超调，紧接着一段漫长的、带振荡的恢复过程。**
+
+### 2.1 积分器的双重本性
+
+这就是积分作用的悲剧所在。同样一种特性——累积持续误差以消除稳态偏差，正是它不可或缺的原因——却也使它在饱和期间变得危险。没有积分作用，你会有稳态误差。有了积分作用，你又会遇到积分饱和。
+
+没有任何数学技巧能消除这种内在张力。抗积分饱和并不是要去掉积分器，也不是在某种抽象意义上让它"更安全"。它的本质是**让积分器状态与执行器实际能够输出的量保持一致。** 每一种抗积分饱和方法，都是实现这一目标的一种策略。
+
+---
+
+## 3. 实践中积分饱和长什么样
+
+考虑一台典型的伺服电机，配一个 PI 速度控制器。电机的电流限幅是 10 A。这个 PI 控制器被整定得很激进，以追求快速响应。
+
+**正常工作（不饱和）：** 一个从 0 到 1000 RPM 的阶跃，产生一条干净的上升曲线，约 5% 超调，50 ms 内稳定。
+
+**带饱和（无抗积分饱和）：** 一个从 0 到 3000 RPM 的阶跃——电机要这么快地加速需要 15 A，但驱动器把电流削到 10 A。在整个加速阶段（由于转矩被削减，这一阶段更长），积分器持续卷起来。当电机到达 3000 RPM 时，积分器的值如果允许的话会指令 18 A。驱动器仍然削顶，但此时误差已经为零或为负——积分器开始往制动方向放电。可它需要 80 ms 才能退绕，在这期间电机超调到 3800 RPM，然后又欠调修正，并振铃 300 ms。
+
+阶跃响应从干净变得病态——这不是因为被控对象，不是因为整定，而是因为**控制器对自己的输出究竟能实际达到什么效果失去了感知。**
+
+下面是这些典型征兆：
+
+| 症状 | 原因 |
+|---------|-------|
+| 超调远超线性整定所预测的程度 | 卷起来的积分器把控制量保持在饱和状态，远超过设定点之后才松开 |
+| 长时间稳定并伴有可见振荡 | 误差来回振荡时，积分器交替地卷起和退绕 |
+| 响应不对称（只在大阶跃时超调） | 小阶跃保持在执行器限幅之内——不发生积分饱和。大阶跃造成饱和——积分饱和出现 |
+| 在大扰动下失稳 | 一个大扰动迫使执行器饱和；积分饱和破坏了恢复过程的稳定性 |
+| 误差越过零点后仍"黏"在饱和状态 | 卷得很深的积分器需要时间，通过误差信号慢慢放电 |
+
+---
+
+## 4. 钳位 (clamping)（条件积分 (conditional integration)）：最简单的修法
+
+最直观的抗积分饱和策略：**当执行器在那个会让情况变得更糟的方向上饱和时，就停止积分。**
+
+规则如下：
+
+- 如果 $u_{\text{computed}} > u_{\max}$ 且 $e(t) > 0$：冻结积分器（它已经在用力过头地往前推了）
+- 如果 $u_{\text{computed}} < u_{\min}$ 且 $e(t) < 0$：冻结积分器（它已经在用力过头地往回拉了）
+- 其他情况：正常积分
+
+代码：
+
+```c
+// Standard PI with clamping anti-windup
+error = reference - measurement;
+u_p = Kp * error;
+u_i = integral;                // use previous integrator value
+u_raw = u_p + u_i;
+
+// Apply saturation
+if (u_raw > u_max) {
+    u = u_max;
+    if (error > 0) integral = u_i;   // freeze — don't add Ki*Ts*error
+    else           integral += Ki * Ts * error;
+} else if (u_raw < u_min) {
+    u = u_min;
+    if (error < 0) integral = u_i;   // freeze
+    else           integral += Ki * Ts * error;
+} else {
+    u = u_raw;
+    integral += Ki * Ts * error;     // normal integration
+}
+```
+
+逻辑很直白：积分器永远不应该把控制信号继续往饱和限幅之外推。如果误差已经在把输出推过饱和限幅了，再去积分它毫无意义。
+
+### 4.1 钳位的对与错
+
+**对的地方：**
+- 零计算开销——每个采样周期只多一个条件判断
+- 保证积分器永远不会在"撞墙"那个方向上卷起来
+- 适用于大多数常见的饱和场景（大的设定点阶跃、会短暂造成饱和的负载扰动）
+
+**错的地方：**
+- 如果同时满足 $u_{\text{computed}} > u_{\max}$ 且 $e(t) < 0$，积分器仍然会卷起来——比例项可能为负，而积分器为正。这个判断条件漏掉了这种情况。
+- 对观测器饱和无能为力（状态估计器有同样的问题）
+- 积分器仍然可能仅靠比例项就卷起来——如果单单 $K_p e(t)$ 就使输出饱和，积分器可以一直累积而不触发冻结条件
+- 突然的冻结/解冻切换会引起小的瞬态
+
+钳位是那个解决 80% 问题的方案。它处理了常见情况，而且不花一分钱。剩下的 20%——观测器饱和、多状态饱和、平滑退饱和——需要更一般的框架。
+
+---
+
+## 5. 反算法 (back-calculation)：那个按比例的修法
+
+反算法（也叫"跟踪 (tracking)"或"抗复位饱和 (anti-reset windup)"）采用了一种不同的思路。它不去冻结积分器，而是**把饱和误差反馈进积分器**，从而驱动积分器状态趋向一致。
+
+核心想法是：如果 $u_{\text{computed}} \neq u_{\text{applied}}$，就存在一个不匹配量。用这个不匹配量去修正积分器状态。
+
+### 5.1 反算法方程
+
+定义饱和误差：
+
+$$\tilde{u}(t) = u_{\text{applied}}(t) - u_{\text{computed}}(t)$$
+
+向积分器动态中加入一个反馈项：
+
+$$\dot{u}_I(t) = K_i \, e(t) + \frac{1}{T_t} \, \tilde{u}(t)$$
+
+其中 $T_t$ 是**跟踪时间常数 (tracking time constant)**。当执行器不饱和时，$\tilde{u} = 0$，积分器正常工作。当执行器饱和时，$\tilde{u} \neq 0$ 会反馈回来，把积分器拉向那个能使 $u_{\text{computed}}$ 等于饱和输出的值。
+
+### 5.2 $T_t$ 如何控制行为
+
+$T_t$ 决定了积分器被修正的激进程度：
+
+| $T_t$ | 行为 |
+|-------|----------|
+| $T_t \to 0$ | 瞬时复位——积分器一步跳到正确值。等价于条件积分。 |
+| $T_t \approx T_i$ | 积分器修正的速率与它积分的速率大致相同。平衡。 |
+| $T_t \gg T_i$ | 修正很弱——积分器几乎和完全没有抗积分饱和一样严重地卷起来 |
+| $T_t$ 太小 | 每次饱和事件都会把积分器猛地拽来拽去；可能引起抖振 (chattering) |
+
+一个常用经验法则：对 PID 取 $T_t = \sqrt{T_i \cdot T_d}$，对 PI 取 $T_t = T_i$。实践中，$T_t \approx 0.5\,T_i$ 到 $2\,T_i$ 对大多数系统都管用。
+
+### 5.3 离散时间下的反算法
+
+```c
+// PI with back-calculation anti-windup
+error = reference - measurement;
+u_p = Kp * error;
+u_i = integral;
+u_raw = u_p + u_i;
+
+// Apply saturation
+if (u_raw > u_max) {
+    u = u_max;
+} else if (u_raw < u_min) {
+    u = u_min;
+} else {
+    u = u_raw;
+}
+
+// Back-calculation: correct integrator toward consistent value
+u_tilde = u - u_raw;                    // saturation error
+integral += Ts * (Ki * error + (1.0 / Tt) * u_tilde);
+```
+
+与钳位的关键区别在于：积分器**始终在运行**。它从不冻结。取而代之的是，饱和误差项 $(1/T_t) \tilde{u}$ 在与误差积分项 $K_i e$ 冲突时，去抵消后者。结果就是：平滑的退饱和，没有模式切换带来的瞬态。
+
+---
+
+## 6. 抗积分饱和的一般框架：条件化 (conditioning)
+
+钳位和反算法都是针对 PID 的特设修法。更深层的原理——也是能推广到任何带内部状态的控制器的那个原理——是**条件化 (conditioning)**。
+
+### 6.1 抽象问题
+
+每个动态控制器都可以写成状态空间形式：
+
+$$\dot{x}_c = A_c x_c + B_c e$$
+$$u = C_c x_c + D_c e$$
+
+其中 $x_c$ 是控制器状态（积分器、滤波器、观测器状态）。控制器在演化 $x_c$ 时，假设施加到被控对象上的是 $u$。而当被控对象实际收到的是 $\text{sat}(u)$ 时，控制器状态就会偏离那个本应与物理情形保持一致的值。
+
+抗积分饱和的普适问题是：**既然执行器施加的是 $u_{\text{sat}}$，那么什么样的控制器状态 $x_c$ 才会产生那个输出？**
+
+### 6.2 条件化后的控制器
+
+答案是并行地运行一个**条件化的控制器副本**。真实的控制器正常运行，计算出 $u$。当 $u$ 饱和时，我们计算出什么样的控制器状态*本应*产生那个饱和输出，并把这个修正量反馈进真实的控制器。
+
+形式上，我们给控制器增广一个修正项：
+
+$$\dot{x}_c = A_c x_c + B_c e + L \, (u_{\text{sat}} - u)$$
+
+其中 $L$ 是一个**条件化增益 (conditioning gain)**，选取它使被修正后的状态快速收敛到一致。$L = B_c / D_c$ 是一个自然的选择（当 $D_c \neq 0$ 时可实现）。
+
+这就是它的一般形式。钳位是一种退化情形，其修正量为无穷大（$L \to \infty$），但只在单一方向上施加。反算法则是 $L$ 为有限标量（$L = 1/T_t$）的情形。
+
+### 6.3 为什么这超越 PID 本身也很重要
+
+任何带状态的控制器——LQG 观测器、H∞ 控制器、超前-滞后滤波器、谐振控制器——在执行器饱和时都会遭受积分饱和之苦。条件化框架以统一的方式处理它们全部：
+
+1. 把控制器写成状态空间形式
+2. 辨识出输出方程（状态如何映射为 $u$）
+3. 加上一个正比于 $(u_{\text{sat}} - u)$ 的条件化项
+4. 选取 $L$ 来设定条件化速度
+
+没有特例。没有模式切换逻辑。一套框架，应对每一个控制器。
+
+---
+
+## 7. 为什么 MPC 不需要抗积分饱和
+
+模型预测控制 (Model Predictive Control) 在每一个时间步都求解一个带约束的优化问题：
+
+$$\min_{u_0, \ldots, u_{N-1}} \sum_{k=0}^{N-1} \left( x_k^T Q x_k + u_k^T R u_k \right) + x_N^T P x_N$$
+
+$$\text{subject to} \quad x_{k+1} = A x_k + B u_k, \quad u_{\min} \leq u_k \leq u_{\max}$$
+
+执行器限幅 $u_{\min}$ 和 $u_{\max}$ 就在优化问题内部。**求解器知道自己受约束。** 它不会去计算一个无界的 $u$ 然后听天由命——它会在*给定限幅的条件下*找到最优的 $u$。
+
+这意味着：
+
+- 最优控制序列已经把饱和考虑在内了——它规划出的轨迹在每一步都尊重执行器限幅
+- 不存在"卷起来的状态"，因为这个优化问题对过去的约束违反没有持久记忆——每次求解都是全新的，从当前测得的状态出发
+- 内部预测模型用的是 $u_k$（它尊重约束），而不是某个想象中的无界信号
+
+MPC 并不"添加抗积分饱和"。这个带约束的优化*本身就是*抗积分饱和——它内建在问题表述之中。这正是在具有显著执行器约束的系统中支持 MPC 的最有力论据之一：它消除了一整类困扰线性控制器的失效模式。
+
+### 7.1 代价：计算成本
+
+MPC 付出的代价是：在每一个时间步求解一个 QP。一个带钳位的 PI 控制器大约需要 10 次浮点运算。一个带小型 QP 的 MPC 控制器要数千次。在"PID + 抗积分饱和"与"MPC"之间的选择，本质上是在"给线性控制器打补丁"与"拥抱带约束优化"之间的选择——而正确答案取决于你的计算预算。
+
+---
+
+## 8. 为什么 LQR 确实需要抗积分饱和
+
+LQR 计算一个静态的状态反馈增益：
+
+$$u = -K x$$
+
+这是一个**没有内部状态**的线性律。没有积分器会卷起来。那为什么 LQR 会需要抗积分饱和呢？
+
+### 8.1 隐藏的积分器：观测器
+
+实践中，LQR 很少能拿到全状态测量。你会运行一个观测器（龙伯格观测器或卡尔曼滤波器）：
+
+$$\hat{x}_{k+1} = A \hat{x}_k + B u_k + L(y_k - C \hat{x}_k)$$
+
+观测器基于 $u_k$ 演化。如果 $u_k$ 是**饱和后的**控制量——也就是实际施加的那个值——观测器就跟踪现实。如果 $u_k$ 是**未饱和的**控制量——也就是控制器想要施加的那个值——观测器就会发散。
+
+观测器是一个带记忆的动态系统。当喂给它错误的 $u$ 时，它的状态估计 $\hat{x}$ 会累积误差。这就是**观测器饱和 (observer windup)**——与积分器饱和完全相同的现象，只不过发生在状态估计里，而不是积分器里。
+
+### 8.2 LQG 积分饱和问题
+
+LQR + 卡尔曼滤波器的组合 = LQG。卡尔曼滤波器估计状态；LQR 从该估计计算控制量。当执行器饱和时：
+
+1. LQR 增益产生的 $u = -K \hat{x}$ 超过了执行器限幅
+2. 执行器削顶：$u_{\text{applied}} \neq u_{\text{computed}}$
+3. 如果卡尔曼滤波器在它的预测步里用的是 $u_{\text{computed}}$，$\hat{x}$ 就会从 $x$ 发散开去
+4. 发散的状态估计产生更糟糕的控制信号
+5. 闭环退化——有可能一直退到失稳
+
+修法是：把 $u_{\text{applied}}$（实际施加的饱和后控制量）喂给观测器，永远不要喂 $u_{\text{computed}}$：
+
+$$\hat{x}_{k+1} = A \hat{x}_k + B \, \text{sat}(-K \hat{x}_k) + L(y_k - C \hat{x}_k)$$
+
+这就是**观测器抗积分饱和**规则：**永远把被控对象实际收到的信号喂给观测器。** 这样观测器即使在饱和期间也能跟踪现实。当饱和结束时，状态估计是准确的，LQR 增益立即就能产生正确的控制量。
+
+### 8.3 更深层的模式
+
+LQR 抗积分饱和规则与 PI 抗积分饱和规则，是同一条规则从不同角度看到的样子：
+
+| 控制器 | 内部状态 | 抗积分饱和规则 |
+|-----------|---------------|-----------------|
+| PI | 积分器 $u_I$ | 冻结/条件化积分器，使其与饱和后的 $u$ 一致 |
+| LQR + 观测器 | 状态估计 $\hat{x}$ | 把饱和后的 $u$ 喂给观测器，使 $\hat{x}$ 与现实保持一致 |
+| 一般动态控制器 | 控制器状态 $x_c$ | 用 $(u_{\text{sat}} - u)$ 条件化 $x_c$，使状态反映实际施加的量 |
+
+统一原理是：**任何依赖于 $u$"本应是多少"的控制器状态，都必须被修正，以反映 $u$ 实际是多少。** 这正是条件化所做的事。
+
+---
+
+## 9. 现实世界中的积分饱和：超越教科书
+
+### 9.1 速率饱和
+
+执行器不仅在幅值上饱和——它们也在*速率*上饱和。阀门不可能在一个采样周期内从 10% 移动到 90%。电机的转矩不可能瞬间反向。速率饱和会像幅值饱和一样造成积分饱和，但它更难察觉，因为当执行器在后面落后时，控制信号看起来仍然合情合理。
+
+修法是：把速率约束纳入饱和模型。饱和函数变成：
+
+$$u_{\text{applied}}(k) = \text{sat}_{\text{rate}}\left( \text{sat}_{\text{mag}}(u_{\text{computed}}(k)), \; u_{\text{applied}}(k-1) \right)$$
+
+把 $u_{\text{applied}}$（经过幅值和速率双重限幅之后的值）反馈给抗积分饱和机制。
+
+### 9.2 多输入饱和（方向相关的限幅）
+
+有些系统的限幅取决于作动的*方向*。四旋翼向上产生的推力比向下大。电机加速可以比制动更快（回馈限制）。抗积分饱和必须处理非对称饱和：
+
+$$u_{\text{applied},i} = \begin{cases} \text{sat}(u_i, u_{i,\min}, u_{i,\max}) & \text{scalar saturation} \\ \text{project onto feasible set} & \text{coupled constraints} \end{cases}$$
+
+对于耦合约束（例如多个执行器共享一个总功率预算），饱和后的 $u$ 就是 $u_{\text{computed}}$ 到可行多面体上的投影。MPC 原生地处理这一点。PID + 抗积分饱和可以近似它，但那个投影本身就变成了一个小的优化问题。
+
+### 9.3 串级回路中的抗积分饱和
+
+串级控制（例如 位置 → 速度 → 电流）制造出一条饱和点的链条。如果速度回路使电流指令饱和，位置回路的积分器就绝不能卷起来。抗积分饱和信号必须向**上游**传播：内回路中的饱和必须去条件化外回路的状态。
+
+串级回路的一般规则是：**每个内回路的饱和后输出，成为对那个指令它的外回路的抗积分饱和反馈。** 这有时被称为"反算法串级 (back-calculation cascading)"，是工业伺服驱动器中的标准做法。
+
+---
+
+## 10. 如何选择一种抗积分饱和策略
+
+| 场景 | 推荐策略 |
+|----------|---------------------|
+| 单片机上的简单 PI(D)，偶尔饱和 | 钳位——零成本，处理 80% 的情况 |
+| 频繁或深度饱和的 PI(D) | 取 $T_t \approx T_i$ 的反算法——平滑，无模式切换 |
+| 带观测器的 LQR/LQG | 把饱和后的 $u$ 喂给观测器——一行代码的改动，消除观测器饱和 |
+| 一般动态控制器 | 用为该控制器状态空间形式设计的 $L$ 做条件化 |
+| 严苛约束、频繁饱和、高性能要求 | MPC——约束进入优化，积分饱和在结构上不可能发生 |
+| 串级回路 | 把反算法沿串级向上游传播 |
+| 速率 + 幅值饱和 | 增广的饱和模型；把速率限幅后的 $u$ 喂给抗积分饱和 |
+
+---
+
+## 11. 与本项目的联系
+
+| 文档 | 抗积分饱和的关联点 |
+|-----|---------------------------|
+| `core_problems_controller_design.md` | 问题 #3（约束）——抗积分饱和是应对执行器饱和的最小化方案；MPC 是最大化方案 |
+| `servo_motor_pid.html` | PID 仿真器演示了大设定点阶跃下的积分器饱和；钳位和反算法都已实现并做了直观对比 |
+| `servo_qp_mpc.html` | MPC 在优化中处理约束——不需要抗积分饱和。从 PID+抗积分饱和到 MPC 的过渡，就是从给约束打补丁到拥抱约束的过渡 |
+| `lqr_explorer.html` | LQR + 观测器需要把饱和后的 $u$ 喂给观测器。这个探索器展示了不这样做时的发散，以及这样做时干净的恢复 |
+| `ip_controller.md` | IP 控制器的"参考量经滤波"架构减少了比例冲击 (proportional kick)，进而降低了由激进比例作用导致饱和的可能性——与抗积分饱和互补 |
+| `lead_lag_compensator_design.md` | 滞后补偿器用一个靠近原点的慢极点来近似积分作用。它们也会卷起来——条件化框架适用于补偿器状态，正如它适用于积分器一样 |
+| `trajectory_tracking_lqr_mpc.md` | 轨迹跟踪控制器加入了可能把执行器推入饱和的前馈项——抗积分饱和在计算饱和误差时必须把前馈贡献考虑进去 |
+| `youla_parameterization.md` | $Q$-空间中控制器之间的无冲击切换 (bumpless transfer) 假设控制器切换时不会出现状态不一致。抗积分饱和确保在切换发生之前，每个控制器的状态都与饱和后的被控对象保持一致 |
+
+---
+
+## 12. 延伸阅读
+
+**权威综述：**
+- Åström, K.J. & Rundqwist, L. (1989). "Integrator windup and how to avoid it." *Proc. American Control Conference*, 1693–1698. 这篇论文把抗积分饱和系统化了；至今仍是最好的入门起点。
+
+**条件化框架：**
+- Hanus, R., Kinnaert, M., & Henrotte, J.L. (1987). "Conditioning technique, a general anti-windup and bumpless transfer method." *Automatica*, 23(6), 729–739. 引入了一般的条件化方法；展示了 PID 反算法只是它的一个特例。
+
+**全面论述：**
+- Åström, K.J. & Hägglund, T. (2006). *Advanced PID Control.* ISA. 第 3 章——关于 PID 抗积分饱和的权威参考，包含整定规则、实现细节和工业案例研究。
+
+- Visioli, A. (2006). *Practical PID Control.* Springer. 第 4 章——带 MATLAB/Simulink 示例的实用抗积分饱和方法。
+
+**状态空间抗积分饱和：**
+- Hippe, P. (2006). *Windup in Control: Its Effects and Their Prevention.* Springer. 对状态空间控制器积分饱和的完整论述；以充分的数学细节涵盖观测器饱和、MIMO 饱和和条件化框架。
+
+**作为抗积分饱和解决方案的 MPC：**
+- Maciejowski, J.M. (2002). *Predictive Control with Constraints.* Prentice-Hall. 展示 MPC 如何通过把约束纳入优化来涵盖抗积分饱和；论证了对于受严苛约束的系统，正确的工具是 MPC，而不是 PID + 各种补丁。
+
+**在线资源：**
+- 本项目的 `pid_explorer.html`——实时看到积分器饱和的发生。开关钳位和反算法，观察阶跃响应的变化。这是建立直觉最直接的方式。
+- 本项目的 `servo_motor_pid.html`——带饱和的完整伺服电机仿真。在大阶跃响应上对比有无抗积分饱和的 PID。
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>

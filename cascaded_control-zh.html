@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>串级控制回路：为什么真实的电机驱动器有三个控制器，而不是一个</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@5.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-secondary: #8b949e;
+  --accent: #58a6ff;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --orange: #f0883e;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.back-bar {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.back-bar a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-bar a:hover { text-decoration: underline; }
+
+#content {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+
+#content h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 24px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.5px;
+}
+#content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  color: #f0f6fc;
+}
+#content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 22px 0 8px;
+  color: #c9d1d9;
+}
+#content p {
+  margin: 8px 0 14px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content ul, #content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+#content li { margin: 4px 0; }
+#content strong { color: #f0f6fc; }
+#content em { color: #d2d9e0; }
+#content code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--surface);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--orange);
+}
+#content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+#content pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+#content blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 8px 16px;
+  margin: 12px 0 18px;
+  background: rgba(88,166,255,0.06);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary);
+}
+#content blockquote p { color: inherit; }
+#content a { color: var(--accent); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 24px 0;
+}
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0 18px;
+  font-size: 0.85rem;
+}
+#content th, #content td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+#content th { background: var(--surface); font-weight: 600; }
+#content img { max-width: 100%; border-radius: 6px; }
+
+.loading {
+  text-align: center;
+  padding: 60px 0;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="back-bar">
+  <a href="index.html">&larr; Back to simulators</a>
+</div>
+
+<div id="content">
+  <div class="loading">Loading&hellip;</div>
+</div>
+
+<script type="text/markdown" id="md-source">
+# 串级控制回路：为什么真实的电机驱动器有三个控制器，而不是一个
+
+**你已经知道，`servo_motor_pid.html` 中的直流电机有三个状态——位置、速度和电流——以及一个盯着位置误差、输出电压的 PID 控制器。这能用。但走进任何一家工厂，打开任何一台工业伺服驱动器，你会发现*三个*独立的控制器串成一条链：电流、速度、位置。为什么要把复杂度翻三倍？因为串级 (cascading) 不只是一种设计选择——它是一种让控制问题变得可处理的方式。每个回路只对付自己时间尺度上的扰动，没有哪个单一控制器需要同时看清一切。串级把一个困难问题变成了三个简单问题。**
+
+---
+
+## 1. 用一个大控制器的问题
+
+你有一台直流电机。你想控制它的轴位置 $\theta$。这个被控对象是三阶的：
+
+$$\frac{\theta(s)}{V(s)} = \frac{K_t}{s\left[(Ls + R)(Js + B) + K_t K_e\right]}$$
+
+在 `servo_motor_pid.html` 中，由单个 PID 控制器处理这个对象。它能用——仿真器证明了这一点。但仔细看看 PID 必须做的事：
+
+- **抑制击中机械动态 ($Js + B$) 的负载力矩扰动**——时间尺度：毫秒到数十毫秒。
+- **足够快地推动电流**以克服电气动态 ($Ls + R$)——时间尺度：微秒到毫秒。
+- **当电压在 ±Vmax 处饱和时，防止积分器饱和卷绕 (windup)**。
+- **在三个数量级的极点之间维持稳定性**——位于 $R/L$ 处的电气极点（通常为数百 rad/s）、位于 $B/J$ 处的机械极点（数十 rad/s），以及位于原点的积分器。
+
+一个 PID 控制器用三个增益完成了所有这些。结果总是一个折中。如果你为了快速响应而把 Kp 调得很激进，就有激发电气动态的风险。如果你加入微分作用来阻尼机械谐振，就会放大测量噪声。如果你加入积分作用以实现零稳态误差，就会引入饱和卷绕。
+
+根本问题在于：**单个控制器只有单一带宽。** 它把被控对象看作一个整块的传递函数。每一个设计自由度——增益、相位、带宽——都被所有物理过程共享。你无法独立地设定电流响应的快慢、速度的阻尼程度，以及位置跟踪的精度。一切都通过三个旋钮的转动耦合在一起。
+
+串级控制 (cascaded control) 通过沿被控对象的天然时间尺度边界对其进行分解来解决这个问题。不再用一个控制器管所有事情，而是得到一个控制器的层级结构，每个控制器都有自己的带宽和自己的扰动抑制任务。
+
+---
+
+## 2. 思路：在时间尺度边界处切分被控对象
+
+直流电机有一种天然的串级结构。电压 $V$ 通过电气动态产生电流 $i$。电流 $i$ 产生力矩，力矩通过机械动态驱动速度 $\omega$。速度 $\omega$ 积分得到位置 $\theta$。从物理上讲，一切都沿一个方向流动：
+
+$$V \longrightarrow i \longrightarrow \tau \longrightarrow \omega \longrightarrow \theta$$
+
+如果电气动态比机械动态快得多——而它们几乎总是如此，因为 $L/R \ll J/B$——我们就可以把电流环 (current loop) 和速度环 (velocity loop) 看作运行在不同的时间尺度上。从速度环的角度看，电流环“基本上是瞬时的”。从位置环 (position loop) 的角度看，速度环“基本上是瞬时的”。
+
+这就是串级原理：**先设计内环 (inner loop)，闭合它，把它的闭环响应简化为一个低阶近似模型，然后针对这个更简单的模型设计下一个外环 (outer loop)。** 向外重复。
+
+| 回路 | 控制对象 | 带宽（典型值） | 看到的内容 |
+|------|----------|---------------------|------|
+| 电流环（最内） | 电机电流 $i$ | 1–5 kHz | 电气动态 ($L$, $R$) |
+| 速度环（中间） | 轴转速 $\omega$ | 100–500 Hz | 机械动态 ($J$, $B$) |
+| 位置环（最外） | 轴角度 $\theta$ | 10–50 Hz | 纯积分器 + 速度环 |
+
+每个回路只需处理自己时间尺度上的物理过程。电流环对抗反电动势和供电电压波动。速度环对抗负载力矩扰动和摩擦。位置环对抗参考跟踪误差。没有哪个单一控制器被拉伸跨越三个数量级的动态。
+
+---
+
+## 3. 电流环：按需产生力矩
+
+### 3.1 为什么它必须最快
+
+电流环是最内层的回路——直接命令功率电子器件的那个。它的任务很简单：让实际电机电流 $i$ 跟踪由速度控制器提供的指令电流 $i_{\text{ref}}$。如果电流环不能快速跟随 $i_{\text{ref}}$，速度控制器发出的就是电机无法执行的力矩指令，整个串级就会退化。
+
+有刷直流电机的电气动态：
+
+$$L \frac{di}{dt} + R i + K_e \omega = V$$
+
+其中 $K_e \omega$ 是反电动势项——从电流环的角度看是一个扰动。从电压到电流的传递函数：
+
+$$\frac{i(s)}{V(s)} = \frac{1}{Ls + R} \qquad (\text{设计时忽略反电动势})$$
+
+极点位于 $s = -R/L$。对于一台典型的伺服电机 ($R = 4\,\Omega$, $L = 0.02\,\text{H}$)，这是 200 rad/s——很快，但不是瞬时的。一个 12V 阶跃产生的电流上升时间常数为 $L/R = 5\,\text{ms}$。
+
+### 3.2 电流环的 PI 控制
+
+电流控制几乎总是 PI——没有微分，因为电气动态是一阶的，没有机械谐振需要阻尼：
+
+$$C_i(s) = K_{p,i} + \frac{K_{i,i}}{s}$$
+
+积分项确保即使存在反电动势扰动，也有零稳态电流误差。闭环电流响应变为：
+
+$$T_i(s) = \frac{i(s)}{i_{\text{ref}}(s)} \approx \frac{1}{\tau_i s + 1}$$
+
+其中 $\tau_i$ 由 PI 增益设定为约 $1/(2\pi \cdot 2000)\, \text{s}$——一个带宽约为 2 kHz 的一阶滞后。这是关键的简化：从速度环的角度看，电流环只是一个你放置了极点的一阶滞后。是你设计的它，所以你确切地知道它的动态。
+
+### 3.3 电流级的饱和
+
+电流环还提供了第一道饱和防线。每台电机都有一个最大电流 $i_{\max}$（由热限制、退磁风险或功率电子器件设定）。电流环的输出 $V_{\text{cmd}}$ 被钳位到直流母线电压 $\pm V_{\text{bus}}$，但*指令* $i_{\text{ref}}$ 也可以被钳位到 $\pm i_{\max}$。这意味着速度环永远看不到电气限制——它只看到一个在 $\pm i_{\max}$ 处干净饱和的电流源。每个回路管理自己的执行器限制。
+
+---
+
+## 4. 速度环：阻尼机械动态
+
+### 4.1 它看到什么
+
+电流环闭合后，速度控制器看到的被控对象是：
+
+$$G_v(s) = T_i(s) \cdot \frac{K_t}{Js + B}$$
+
+如果我们把电流环调得足够快——为期望速度环带宽的 5–10 倍——我们就可以近似 $T_i(s) \approx 1$，忽略那个小的一阶滞后。速度环看到一个简单的一阶被控对象：
+
+$$G_v(s) \approx \frac{K_t}{Js + B}$$
+
+这就是串级的回报。一个三阶被控对象对速度设计者来说已被降为一阶。
+
+### 4.2 速度的 PI 控制
+
+速度环通常也是 PI：
+
+$$C_v(s) = K_{p,v} + \frac{K_{i,v}}{s}$$
+
+为什么是 PI 而不是 PID？被控对象 $K_t/(Js + B)$ 是一阶的，所以 PI 控制器产生一个二阶闭环——我们可以把两个极点都精确地放在我们想要的位置。不需要微分项；积分项处理来自摩擦和负载力矩的稳态误差。
+
+整定规则来自极点配置。对近似被控对象 $G_v(s) = K_t / (Js + B)$ 和 PI 控制器 $K_{p,v} + K_{i,v}/s$，闭环特征方程为：
+
+$$s^2 + \frac{B + K_t K_{p,v}}{J} s + \frac{K_t K_{i,v}}{J} = 0$$
+
+将其匹配到标准二阶形式 $s^2 + 2\zeta \omega_n s + \omega_n^2$：
+
+$$K_{p,v} = \frac{2\zeta \omega_n J - B}{K_t}, \qquad K_{i,v} = \frac{\omega_n^2 J}{K_t}$$
+
+选择 $\zeta$（通常 0.7–1.0）和 $\omega_n$（期望的速度环带宽，例如 $2\pi \cdot 200$ rad/s）。增益自然得出。
+
+### 4.3 机械级的扰动抑制
+
+速度环的关键任务是抑制负载力矩扰动。负载力矩 $\tau_L$ 进入电流和速度之间：
+
+$$\omega(s) = \frac{K_t}{Js + B}\, i(s) - \frac{1}{Js + B}\, \tau_L(s)$$
+
+速度环把 $\tau_L$ 看作一个输入扰动。它的 PI 控制器对抗它——积分项迫使由恒定负载引起的平均速度误差归零，比例项提供即时反应。因为速度环以 200+ Hz 运行，它可以抑制在数十毫秒内变化的力矩扰动——机器人手臂遇到变化的负载，主轴切入材料。
+
+至关重要的是：位置环永远看不到这些扰动。它们在速度级被抑制，远在它们积分成位置误差之前。这是串级的第二个结构性优势——**在物理链中尽可能早的点上进行扰动抑制。**
+
+---
+
+## 5. 位置环：跟踪参考
+
+### 5.1 最简单的被控对象
+
+闭合速度环并把它的闭环响应近似为一个一阶滞后之后：
+
+$$T_v(s) = \frac{\omega(s)}{\omega_{\text{ref}}(s)} \approx \frac{1}{\tau_v s + 1}$$
+
+位置环看到一个串级的被控对象：
+
+$$G_p(s) = T_v(s) \cdot \frac{1}{s} = \frac{1}{s(\tau_v s + 1)}$$
+
+这是一个二阶被控对象——一个纯积分器后接速度环的滞后。完全不出现任何电机参数。物理过程已被内环抽象掉了。
+
+### 5.2 P 控制（往往就够了）
+
+因为被控对象已经包含一个纯积分器（位置由速度而来），位置环往往使用纯比例控制：
+
+$$C_p(s) = K_{p,p}$$
+
+闭环位置响应变为：
+
+$$T_p(s) = \frac{K_{p,p}}{s(\tau_v s + 1) + K_{p,p}} = \frac{\omega_p^2}{s^2 + 2\zeta_p \omega_p s + \omega_p^2}$$
+
+其中 $\omega_p = \sqrt{K_{p,p} / \tau_v}$，$\zeta_p = 1/(2\sqrt{K_{p,p} \tau_v})$。这是一个标准的二阶系统。位置增益 $K_{p,p}$ 直接设定带宽：$K_{p,p}$ 越大 → 响应越快 → 阻尼越小。
+
+位置环什么时候需要积分？只有当速度环不完美时——如果存在导致速度环积分器饱和的静摩擦，或者速度测量有显著偏移。在设计良好的伺服驱动器中，速度环的积分作用提供了零稳态误差保证，位置环保持纯 P。在最外环加入积分作用是有风险的：它增加了一个慢模态，可能饱和卷绕且难以驯服。
+
+### 5.3 用前馈进行跟踪
+
+位置环可以通过前馈大幅改善。如果参考轨迹 $\theta_{\text{ref}}(t)$ 是事先已知的——一条 CNC 刀具路径、一个机器人关节轮廓——你可以计算所需的速度并直接注入：
+
+$$\omega_{\text{ref}} = K_{p,p} (\theta_{\text{ref}} - \theta) + \dot{\theta}_{\text{ref}}$$
+
+前馈项 $\dot{\theta}_{\text{ref}}$ 提供电机跟踪轨迹所需的速度。反馈项 $K_{p,p} (\theta_{\text{ref}} - \theta)$ 只需抵消跟踪误差，而不必提供全部控制量。这在工业运动控制中是标准做法——速度前馈 + 加速度前馈（在电流级注入）可以将跟踪误差减小几个数量级。
+
+---
+
+## 6. 带宽分离规则——推导出来，而非死记硬背
+
+串级之所以有效，是因为各回路运行在不同的时间尺度上。这条普适规则：
+
+$$\boxed{\text{内环带宽} \geq 5\times \text{下一个外环带宽}}$$
+
+这不是一条经验准则。它出自一个使用**零极点对消 (pole-zero cancellation)** 的干净推导——这把串级系统精确地降为二阶，其中阻尼比 $\zeta$ 被良好定义。
+
+### 6.1 内环：零极点对消产生一阶闭环
+
+考虑电流控制级的被控对象——一个一阶 RL 电路：
+
+$$P(s) = \frac{k}{s/\omega_c + 1}$$
+
+其中 $\omega_c$ 是被控对象的转折频率（例如 $\omega_c = R/L$）。施加一个进行零极点对消的 PI 控制器：将积分时间常数设为等于被控对象时间常数，$T_i = 1/\omega_c$。控制器为：
+
+$$C(s) = k_p \left(1 + \frac{1}{T_i s}\right) = k_p \cdot \frac{T_i s + 1}{T_i s} = k_p \cdot \frac{s/\omega_c + 1}{s/\omega_c}$$
+
+内环的开环传递函数精确对消被控对象极点：
+
+$$L_{\text{in}}(s) = C(s) \cdot P(s) = k_p \cdot \frac{s/\omega_c + 1}{s/\omega_c} \cdot \frac{k}{s/\omega_c + 1} = \frac{k_p k}{s/\omega_c}$$
+
+内环开环是一个纯积分器。因此闭环传递函数是一阶的：
+
+$$T_{\text{in}}(s) = \frac{L_{\text{in}}(s)}{1 + L_{\text{in}}(s)} = \frac{1}{s/\omega_{\text{in}} + 1}$$
+
+其中**内环闭环带宽**为 $\omega_{\text{in}} = k_p k \, \omega_c$。一个设计参数 ($k_p$) 设定一个带宽。内环现在是一个你放置了极点的一阶滞后。
+
+### 6.2 外环：带宽参数进入特征方程
+
+外环把内环闭环当作它的被控对象，后接一个纯积分器：
+
+$$G_{\text{out}}(s) = T_{\text{in}}(s) \cdot \frac{1}{s} = \frac{1}{s} \cdot \frac{1}{s/\omega_{\text{in}} + 1}$$
+
+在外环级，我们再次施加 PI 控制。在零极点对消之后（现在对消占主导的机械极点，如果存在的话，或者只是为一个期望的外环带宽 $\omega_{\text{out}}$ 整定），外环开环取以下形式：
+
+$$L_{\text{out}}(s) = \frac{1}{s/\omega_{\text{out}}} \cdot \frac{1}{s/\omega_{\text{in}} + 1}$$
+
+那么外环闭环传递函数为：
+
+$$T_{\text{out}}(s) = \frac{L_{\text{out}}(s)}{1 + L_{\text{out}}(s)} = \frac{\omega_{\text{out}} \, \omega_{\text{in}}}{s^2 + \omega_{\text{in}} \, s + \omega_{\text{out}} \, \omega_{\text{in}}}$$
+
+这是一个**二阶系统**。把它写成标准形式 $T(s) = \omega_n^2 / (s^2 + 2\zeta \omega_n s + \omega_n^2)$：
+
+$$\boxed{\omega_n = \sqrt{\omega_{\text{out}} \, \omega_{\text{in}}}, \qquad \zeta = \frac{1}{2}\sqrt{\frac{\omega_{\text{in}}}{\omega_{\text{out}}}}}$$
+
+这是关键结果。自然频率是两个带宽的几何平均。阻尼比是它们比值平方根的一半。一切都从这两个方程推出。
+
+### 6.3 阻尼比告诉我们关于带宽要求的什么
+
+由 $\zeta = \frac{1}{2}\sqrt{\omega_{\text{in}} / \omega_{\text{out}}}$，内环带宽与外环带宽之比直接决定阻尼：
+
+| $\omega_{\text{in}} / \omega_{\text{out}}$ | $\zeta$ | 阶跃响应 |
+|------------------------------------------|---------|---------------|
+| 1 | 0.50 | 严重欠阻尼——16% 超调，明显振铃 |
+| 2 | 0.707 | **最优工程阻尼**——5% 超调，最快稳定 |
+| 3 | 0.87 | 轻微超调——阻尼良好，略显迟缓 |
+| 4 | 1.00 | 临界阻尼——无超调，单调 |
+| 5 | 1.12 | 过阻尼——保守，上升缓慢 |
+
+这张表揭示了三个关键区间：
+
+**$\omega_{\text{in}} \approx \omega_{\text{out}}$ ($\zeta \approx 0.5$)。** 当内环和外环带宽相近时，系统明显欠阻尼。经理（外环）以执行者（内环）处理命令的同样速度发出命令——内环还没完成上一条命令，下一条就到了。每个阶跃响应都超调和振铃。
+
+**$\omega_{\text{in}} < \omega_{\text{out}}$ ($\zeta < 0.5$)。** 外环比内环*更快*。这是串级版本的“经理喊命令的速度比团队执行的速度还快”——外环积分器在内环滞后时累积误差，产生巨大超调和潜在不稳定。
+
+**$\omega_{\text{in}} / \omega_{\text{out}} = 2$ ($\zeta = 1/\sqrt{2} \approx 0.707$)。** 这是**最优工程阻尼比**——它使二阶系统的 ITAE（时间加权绝对误差积分）最小化。阶跃响应有 5% 超调和最快的稳定时间。2 倍的比值是*理论上的甜点*。
+
+**$\omega_{\text{in}} \geq 4\omega_{\text{out}}$ ($\zeta \geq 1$)。** 系统是临界阻尼或过阻尼——零超调，单调收敛。这是保证无超调行为的*理论下限*。
+
+### 6.4 从理论到实践：为什么是 3–5 倍，而不是 2 倍
+
+干净的推导说 $\omega_{\text{in}} / \omega_{\text{out}} = 2$ 给出 $\zeta = 0.707$——教科书上的最优。那么为什么每台工业驱动器都用 3–5 倍？
+
+因为推导假设了一个完美的世界。现实中：
+
+1. **对消从不完美。** $-1/T_i$ 处的 PI 零点只是近似被控对象极点。电机电阻随温度漂移。电感随饱和变化。残余的未对消动态增加了相位滞后，侵蚀了有效阻尼。约 1.5 倍的裕度可以恢复预期的 $\zeta$。
+
+2. **存在未建模的延迟。** 电流环中的 PWM 更新延迟，速度环中的编码器量化和速度估计滤波器延迟，抗混叠滤波器——每一个都在外环的穿越频率处增加相位损失。约 1.5 倍的因子考虑了这些。
+
+把它们相乘：$2 \times 1.5 \times 1.5 = 4.5$，四舍五入到熟悉的 3–5 倍范围。在 3 倍时，$\zeta \approx 0.87$——轻微过阻尼，适合大多数应用。在 5 倍时，$\zeta \approx 1.12$——保守，当鲁棒性裕度比原始速度更重要时使用。
+
+**3–5 倍规则**不是民间传说。它是理论最优值 ($2\times$) 加上标准工业降额，以填补白板模型和真实电机之间的差距。
+
+### 6.5 实际数字
+
+| 回路 | $3\times$ 时的带宽 | $5\times$ 时的带宽 |
+|------|------------------------|------------------------|
+| 电流环（最内） | 300 Hz | 500 Hz |
+| 速度环 | 100 Hz | 100 Hz |
+| 位置环 | 33 Hz | 20 Hz |
+
+在 $3\times$ 时，串级处于 $\zeta \approx 0.87$——阻尼良好。在 $5\times$ 时，处于 $\zeta \approx 1.12$——保守。低于 $2\times$ 时，内环的相位滞后开始污染外环的动态，简单的“独立设计每个回路”程序就不再奏效了——而这恰恰是 LQR 用它的全状态反馈增益矩阵所做的事。
+
+### 6.6 为什么外环运行得更慢：离散时间的陷阱
+
+§6.1–6.5 中的一切都是在连续时间中推导的。在 $s$ 域，带宽分离 (bandwidth separation) 就是全部——保持 $\omega_{\text{in}} \geq 3\omega_{\text{out}}$，独立整定每个回路，搞定。
+
+但真实的电机驱动器是数字的。控制器在微控制器上以离散时间执行。这里出现了多速率执行的第二个、独立的理由。它与连续时间稳定性无关，而完全与**有限字长效应**有关——即一个 32 位浮点数不是实数这一事实。
+
+**数学上的非问题。** 从纯离散时间控制理论 ($z$ 域) 来看，根本不需要把外环放慢。事实上，$s \to z$ 映射说的恰恰相反：更高的采样率更好。零阶保持引入一个 $T_s/2$ 的有效延迟。把 $T_s$ 减半，延迟减半，获得相位裕度。如果你只是把外环控制器整定得使其闭环带宽比内环带宽低 3–5 倍，让两个回路都以同样极快的采样率运行，在数学上是正确的，且完全稳定。Bode 图说得通。$z$ 域极点保持在单位圆内。仿真验证了它。
+
+**数值上的灾难。** 现在在真实的微控制器上实现那个数学上正确的设计。外环带宽为 $\omega_{\text{out}}$（比如位置环为 10 rad/s）。内环以 $f_s = 10\,\text{kHz}$ ($T_s = 0.0001$ s) 运行。按照“无需放慢”的逻辑，外环也以 10 kHz 运行。
+
+外环占主导极点的 $s \to z$ 映射为：
+
+$$z = e^{s T_s}$$
+
+外环位于 $s = -\omega_{\text{out}}$ 的极点映射为：
+
+$$z = e^{-\omega_{\text{out}} T_s} = e^{-10 \times 0.0001} = e^{-0.001} \approx 0.9990005$$
+
+如果外环带宽更低或采样率更高，极点会迁移到更靠近 $z = 1$——单位圆的边缘。这就是**极点聚集 (pole clustering)**：当采样率远高于它们所代表的动态时，低带宽极点会坍缩到 $z \approx 1$。
+
+**为什么 $z \approx 0.9990005$ 是灾难性的。** 一个数字控制器执行一个差分方程：
+
+$$y[k] = a_1 y[k-1] + a_2 y[k-2] + b_0 x[k] + b_1 x[k-1] + \cdots$$
+
+系数 $a_1, a_2$ 由 $z$ 域极点位置决定。当一个极点位于 $z = 0.9990005$ 时，系数涉及极其接近 1 的数，或者产生微小结果的大数之差。一个 32 位浮点数有大约 7 位十进制精度。两个约 1.0 且仅相差 0.001 的数之差，只能以 3–4 位有效数字的精度计算。系数中的量化误差与极点到单位圆的距离相当。
+
+现在每秒迭代那个差分方程数千次。每次迭代都累积一个微小的舍入误差。当极点位于 $0.9990005$ 时，系统的特征值对系数误差**超敏感**。32 位浮点数最低有效位上的一个单比特舍入误差就能把有效极点从 $z = 0.999$ 移到 $z = 1.00001$。那就越过了单位圆。在 $z$ 域理论中被证明稳定的系统发散了——不是因为理论错了，而是因为实现它的算术没有无限精度。
+
+**修复方法：把极点从 $z = 1$ 拉开。** 唯一的自由度是 $T_s$。通过让外环以更低的速率运行——$T_s$ 增大——指数 $-\omega_{\text{out}} T_s$ 变得更负，极点向左移动，远离危险的 $z = 1$ 边界。
+
+例如，如果外环以 $f_s = 1\,\text{kHz}$ ($T_s = 0.001$ s) 而不是 10 kHz 运行：
+
+$$z = e^{-10 \times 0.001} = e^{-0.01} \approx 0.99005$$
+
+极点现在舒适地位于 $z = 0.99$，到单位圆有 1% 的裕度，而不是 0.1%。一个 32 位浮点数可以用好几位十进制裕度表示 $z = 0.99$ 处极点的系数。差分方程稳定地迭代。舍入误差停留在它们该在的地方——噪声基底里。
+
+在 $f_s = 100\,\text{Hz}$ ($T_s = 0.01$ s) 时：
+
+$$z = e^{-10 \times 0.01} = e^{-0.1} \approx 0.9048$$
+
+现在极点牢牢地位于单位圆内，有巨大的数值裕度。没有任何有限精度算术能把它推过 $z = 1$。
+
+**多速率的三个理由，总结。** 工程师出于三个独立的理由放慢外环。前两个是实践上的便利；第三个是一个硬性的数值约束：
+
+| 理由 | 机制 | 忽略它的后果 |
+|--------|-----------|---------------------------|
+| **传感器噪声** | 更低的采样率 → 对更多样本平均 → 更安静的测量 | 噪声很大的微分，粗糙的控制 |
+| **计算预算** | 外环运行频率更低 → 更多 CPU 留给内环、通信、诊断 | 错过实时截止时间 |
+| **有限字长** | 更大的 $T_s$ 把 $z$ 域极点从 $z = 1$ 拉开 | 浮点舍入把稳定极点推到单位圆外 → 数值发散 |
+
+前两个可以通过工程手段绕开（更好的传感器、更快的处理器）。第三个不能——它是 $s \to z$ 映射与有限精度算术相互作用的结构性属性。当你只有 32 位来表示位于 $z = 0.9990005$ 的极点时，再快的处理器速度也修复不了它。
+
+这也是为什么定点 DSP 代码中的积分器用双精度累加器实现（例如 32 位乘法、64 位累加）。一个积分器是一个恰好位于 $z = 1$ 的极点——最糟糕的情况——没有扩展精度，它会随时间线性地累积舍入误差。串级的外环，凭借其相对于采样率的慢动态，以较温和的形式面临同样的问题。
+
+**统一的图景。** 6.1–6.5 节给出了连续时间规则：为阻尼而保持 $\omega_{\text{in}} \geq 3\omega_{\text{out}}$。6.6 节给出了离散时间的伴侣：为数值稳定性而保持 $T_{s,\text{out}} \geq (3\text{--}10) \times T_{s,\text{in}}$。它们共同在两个维度上约束设计——带宽比和采样率比。一个设计良好的串级同时满足两者。
+
+---
+
+## 7. 整定串级：由内而外
+
+整定串级是程序化的——回路之间无需迭代：
+
+**第 1 步：整定电流环。** 断开外环。施加一个电流阶跃，整定 PI 增益以获得无超调的最快响应（不允许电流振铃——它会让电机过热）。带宽目标：PWM 频率允许的最快。
+
+**第 2 步：闭合并近似。** 电流环整定好后，测量或计算它的闭环带宽 $\omega_{c,i}$。把它近似为一个时间常数为 $\tau_i = 1 / \omega_{c,i}$ 的一阶滞后。
+
+**第 3 步：整定速度环。** 使用近似被控对象 $G_v(s) = (1/(\tau_i s + 1)) \cdot (K_t/(Js + B))$，为期望的阻尼和带宽设计速度 PI 增益。内环的滞后 $\tau_i$ 被当作被控对象的一部分——小到不太要紧，但为精度起见包含进来。
+
+**第 4 步：闭合并近似。** 速度环整定好后，它的闭环带宽 $\omega_{c,v}$ 为位置设计者给出 $\tau_v = 1 / \omega_{c,v}$。
+
+**第 5 步：整定位置环。** 使用 $G_p(s) = 1/(s(\tau_v s + 1))$，设定 $K_{p,p}$ 以获得期望的位置跟踪带宽。可选地加入速度和加速度前馈。
+
+**第 6 步：端到端验证。** 仿真完整的三回路串级。检查内环近似是否成立。如果电流环的相位滞后降低了速度环的相位裕度，就稍微降低速度带宽。这个验证步骤通常只是走个形式——5 倍分离规则使近似变得可靠。
+
+注意*没有*发生什么：没有跨回路的试错，没有因为位置环振荡而重新整定电流环，没有瞎猜。串级把一个耦合的整定问题分解成三个独立的问题。
+
+---
+
+## 8. 串级回路中的抗饱和卷绕
+
+### 8.1 每个回路饱和的方式不同
+
+在一个串级驱动器中，饱和发生在多个层级：
+
+- **电流环：** 电压指令 $V_{\text{cmd}}$ 触及 $\pm V_{\text{bus}}$。电流 PI 积分器饱和卷绕。
+- **速度环：** 电流指令 $i_{\text{ref}}$ 触及 $\pm i_{\max}$。速度 PI 积分器饱和卷绕。
+- **位置环：**（如果它有 PI）速度指令 $\omega_{\text{ref}}$ 触及 $\pm \omega_{\max}$。
+
+串级的结构性之美：**每个回路只需要知道自己的饱和。** 电流环有一个跟踪 $V_{\text{cmd}} - V_{\text{actual}}$ 之差的反算 (back-calculation) 抗饱和卷绕。速度环有一个跟踪 $i_{\text{ref}} - i_{\text{limited}}$ 的反算。两者都不需要知道对方的状态。
+
+把这个和一个整块控制器——LQR 或单个 PID——相比，那里一个状态中的饱和卷绕会渗透到所有其他状态。串级天然地隔离了饱和效应。
+
+### 8.2 每一级的标准抗饱和卷绕模式
+
+对任何一级的 PI 控制器，反算的工作方式都相同：
+
+$$u_{\text{unlim}} = K_p e + I$$
+$$u_{\text{lim}} = \text{clamp}(u_{\text{unlim}}, u_{\min}, u_{\max})$$
+$$I_{k+1} = I_k + \left(K_i e - \frac{u_{\text{unlim}} - u_{\text{lim}}}{T_t}\right) \Delta t$$
+
+跟踪时间常数 $T_t$ 决定积分器退避的快慢。一个合理的选择是 PID 取 $T_t \approx \sqrt{T_i T_d}$，或者 PI 简单地取 $T_t = 1 / K_i$——积分器时间常数本身。
+
+在串级中，每个回路用自己的 $u_{\min}$、$u_{\max}$ 运行这个相同的模式。位置环限制速度指令。速度环限制电流指令。电流环限制电压指令。没有交叉耦合，没有共享的积分器状态，没有级联的故障模式。
+
+### 8.3 更深的洞见：饱和是每一级的“模型失配”
+
+当速度环命令 $i_{\text{ref}} = 5\,\text{A}$ 但电流环只能交付 $3\,\text{A}$（因为高速下的反电动势吃掉了电压裕量）时，速度控制器的积分器认为施加了 $5\,\text{A}$ 的力矩。速度控制器内部状态中的被控对象模型与现实发生了偏离。抗饱和卷绕通过让积分器与被控对象*实际接收到*的东西保持一致来纠正这种偏离。
+
+这就是为什么 MPC 不需要抗饱和卷绕：被控对象模型在优化中是显式的，约束 $|u| \leq u_{\max}$ 是求解器搜索的一部分。没有需要纠正的内部状态失配。带反算的串级近似了这一点——每个回路独立地纠正自己的内部状态以匹配受约束的现实。
+
+---
+
+## 9. 串级 vs LQR：结构化 vs 最优
+
+### 9.1 全电机上的 LQR
+
+考虑同一台直流电机，通过 LQR 实现全状态反馈。控制律为：
+
+$$u = -Kx = -[k_\theta \ k_\omega \ k_i] \begin{bmatrix} \theta \\ \omega \\ i \end{bmatrix}$$
+
+这是一个通过求解 CARE 计算的单一统一增益向量 $K$。LQR 控制器同时看到所有三个状态，并计算出一个最优电压。它不区分“电气”和“机械”动态——一切都通过 $K$ 矩阵耦合。
+
+### 9.2 串级是一个结构化的 LQR
+
+现在从状态空间的角度看串级：
+
+```
+Position error → K_p,p → ω_ref → Velocity PI → i_ref → Current PI → V_cmd
+```
+
+展开串级：位置 P 控制器产生 $\omega_{\text{ref}} = K_{p,p} (\theta_{\text{ref}} - \theta)$。速度 PI 产生 $i_{\text{ref}} = K_{p,v} (\omega_{\text{ref}} - \omega) + K_{i,v} \int (\omega_{\text{ref}} - \omega)$。电流 PI 产生电压。
+
+写成一个大的状态反馈律，串级*就是*一个 LQR 控制器——但带有一个高度结构化的增益矩阵。不同于一个完整的 $1 \times 3$ 矩阵（每个增益都可以是任意值），串级约束了结构：
+
+$$K_{\text{cascade}} \text{ 在特定的非对角位置上有零}$$
+
+这个结构反映了物理上的方向性：电压 → 电流 → 速度 → 位置。串级预先承诺了这种方向性。LQR 可以自由地使用所有状态的*任意*线性组合。
+
+### 9.3 串级何时与 LQR 匹配
+
+如果你用一个对角的 $Q$（状态之间无交叉加权）求解 LQR 问题，且被控对象恰好是一串积分器，那么最优 $K$ 会自然地具有串级结构——LQR“发现”了串级。电气状态只通过电流增益 $k_i$ 进入，机械状态只通过 $k_\omega$，位置状态只通过 $k_\theta$。最优控制尊重了物理拓扑。
+
+串级何时与 LQR 不匹配：
+
+- **强交叉耦合**（$K_e$，反电动势）意味着电流状态在电压方程中影响速度——LQR 可以用 $k_i$ 来部分抵消反电动势，而串级不能（电流环只看到 $i_{\text{ref}}$，不直接看到 $i$）。
+- **非链式拓扑**——如果被控对象不是一串一阶滞后，结构化控制器就无法捕捉最优耦合。
+- **非对角的 Q 加权**——如果你关心像 $\theta + 2\omega$ 这样的组合，LQR 会使用串级结构所禁止的耦合。
+
+### 9.4 为什么尽管 LQR 最优，串级依然长存
+
+如果 LQR 严格更优（它精确地求解最优控制问题），为什么工业驱动器使用串级 PI 回路而不是 LQR？
+
+1. **整定。** 三个带有直观带宽目标的独立 PI 回路 → 一个工程师可以在工厂车间整定串级，而无需知道里卡蒂方程是什么。LQR 需要模型矩阵、代价权重选择和一个求解器。
+
+2. **饱和处理。** 每个回路的抗饱和卷绕都简单、独立且经过验证。LQR 的饱和处理需要一个单独的抗饱和卷绕框架或 MPC。
+
+3. **诊断。** 如果位置在振荡，技师检查速度环。如果电机声音粗糙，检查电流环。串级为每一种症状提供了直接的物理解释。
+
+4. **实现。** 三个 PI 回路 = 六个增益，零次矩阵运算。在一个两美元的微控制器上运行。
+
+5. **每一级保证稳定。** 如果每个内环都稳定且快 5 倍，整个串级就是稳定的。证明是结构性的，而非数值性的。
+
+串级是某种深刻东西的一个例子：**最优性不是唯一的设计目标。** 可解释性、可整定性，以及对单个回路故障的鲁棒性都很重要。一个技师能整定的次优控制器，胜过一个需要博士学位才能调节的最优控制器。
+
+---
+
+## 10. 与本项目的联系
+
+| 文档 | 联系 |
+|-----|-----------|
+| `servo_motor_pid.html` | PID 仿真器把电机当作单个控制器。这篇深入剖析展示了它*可以*如何被分解为三个嵌套的控制器——电流 → 速度 → 位置——每个处理自己的时间尺度。仿真器对电压饱和的抗饱和卷绕就是电流环抗饱和卷绕；速度和位置抗饱和卷绕将是自然的下一步。 |
+| `lqr_explorer.html` | 全电机上的 LQR 产生一个单一的最优增益向量 $K = [k_\theta, k_\omega, k_i]$。串级是它的一个*结构化近似*——它对某些非对角增益施加零，以尊重物理方向性。LQR 可以用电流反馈 ($k_i$) 来部分抵消反电动势；串级不能。 |
+| `servo_qp_mpc.html` | MPC 在优化中处理约束。串级用抗饱和卷绕在每一级独立地处理它们。MPC 是理论上干净的解决方案；带反算的串级是能在两美元微控制器上运行的实用方案。 |
+| `anti_windup.md` | 反算抗饱和卷绕出现在串级的每一级——电流、速度和位置——每一级都有自己的跟踪时间常数。串级天然地隔离饱和效应，使一个饱和的内环不会破坏外环积分器。 |
+| `core_problems_controller_design.md` | 问题 #2（惯性/延迟）是我们为什么要串级的*原因*——不是一个控制器对抗三个数量级的动态，而是三个控制器各自对抗一个。问题 #3（约束）由每一级的抗饱和卷绕管理。问题 #8（计算）解释了为什么在真实硬件上三个 PI 胜过一个 MPC。 |
+| `bellman_to_lqr.md` | 串级是一种值函数分解：电流环的值只依赖于电流误差，速度环的值只依赖于速度误差，位置环的值只依赖于位置误差。LQR 的值函数耦合所有状态。串级通过假设值函数可分离来近似最优性。 |
+| `lead_lag_compensator_design.md` | 串级的“把内环近似为一阶滞后”恰恰是分层应用的回路整形哲学：设计内环 Bode 图，简化，向外移动。 |
+| `digital_control_sampling.md` | 带宽分离规则（5–10 倍）决定了多速率采样：电流环 100 kHz，速度环 10 kHz，位置环 1 kHz。每个回路的采样率由它的带宽要求设定，而非由最快的回路设定。 |
+
+---
+
+## 11. 延伸阅读
+
+**标准的工业参考：**
+- Ellis, G. (2012). *Control System Design Guide*, 4th ed. Butterworth-Heinemann. —— 第 4–7 章关于电流环、速度环和位置环，配有真实的整定程序和伺服驱动器示例。由一位设计过 Kollmorgen 伺服驱动器的工程师所著。这就是*那本*书。
+
+**嵌套回路的学术处理：**
+- Åström, K.J. & Hägglund, T. (2006). *Advanced PID Control*. ISA. —— 第 8 章关于串级控制：何时有帮助、何时没有、整定规则、串级结构中的抗饱和卷绕。
+
+**串级的状态空间视角：**
+- Franklin, G.F., Powell, J.D., & Emami-Naeini, A. (2019). *Feedback Control of Dynamic Systems*, 8th ed. Pearson. —— 第 7 章关于状态空间设计。展示了串级 PI 与带结构化增益的全状态反馈之间的等价性。
+
+**最初的串级控制论文：**
+- Franks, R.G. & Worley, C.W. (1956). "Quantitative Analysis of Cascade Control." *Industrial & Engineering Chemistry*, 48(6), 1074–1079. —— 把串级引入过程控制的那篇论文。电机串级出现得更晚，但原理完全相同。
+
+**电机驱动设计（功率电子一侧）：**
+- Krishnan, R. (2001). *Electric Motor Drives: Modeling, Analysis, and Control*. Prentice Hall. —— 第 6–7 章关于电流控制设计（滞环、斜坡比较、空间矢量 PWM）以及直流、PMSM 和感应电机的速度/位置串级。
+
+**进阶：MPC 作为串级的替代：**
+- Bolognani, S., Bolognani, S., Peretti, L., & Zigliotto, M. (2009). "Design and Implementation of Model Predictive Control for Electrical Motor Drives." *IEEE Trans. Industrial Electronics*, 56(6), 1925–1936. —— 展示了 MPC 何时可以替代整个串级，以及为什么串级在实践中仍然更受欢迎。
+
+</script>
+
+<script>
+const md = document.getElementById('md-source').textContent;
+var mathBlocks = [];
+var p = md;
+// Protect display math $$...$$ from markdown parsing
+p = p.replace(/\$\$([\s\S]*?)\$\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+// Protect inline math $...$
+p = p.replace(/\$([^$]+)\$/g, function(m) {
+  mathBlocks.push(m);
+  return '@@@MATH' + (mathBlocks.length - 1) + '@@@';
+});
+var html = marked.parse(p);
+// Restore math blocks
+html = html.replace(/@@@MATH(\d+)@@@/g, function(m, idx) {
+  return mathBlocks[parseInt(idx)];
+});
+document.getElementById('content').innerHTML = html;
+renderMathInElement(document.getElementById('content'), {
+  delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false}
+  ],
+  throwOnError: false
+});
+</script>
+
+</body>
+</html>

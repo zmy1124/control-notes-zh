@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>超前 / 滞后校正器探索工具</title>
+<script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117; --surface: #161b22; --border: #30363d;
+  --text: #e6edf3; --text2: #8b949e;
+  --accent: #58a6ff; --cyan: #00bcd4; --orange: #f0883e;
+  --purple: #7c4dff; --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); }
+.header { padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.header h1 { font-size: 1.2rem; font-weight: 700; }
+.header h1 span { color: var(--accent); }
+.header .sub { font-size: 0.73rem; color: var(--text2); margin-top: 2px; }
+.layout { display: grid; grid-template-columns: 280px 1fr; height: calc(100vh - 74px); }
+.sidebar { padding: 14px; border-right: 1px solid var(--border); background: var(--surface); overflow-y: auto; }
+.main { padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+
+.param-section { margin-bottom: 14px; }
+.param-section h2 { font-size: 0.76rem; font-weight: 600; color: var(--accent); margin-bottom: 7px; letter-spacing: 0.03em; }
+.param-row { margin-bottom: 10px; }
+.param-row label { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text2); margin-bottom: 2px; }
+.param-row label span { font-family: var(--mono); color: var(--text); }
+.param-row input[type=range] { width: 100%; accent-color: var(--accent); }
+
+.readout { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 10px 0; }
+.readout .item { background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 7px 8px; text-align: center; }
+.readout .item .val { font-size: 1.05rem; font-weight: 700; font-family: var(--mono); }
+.readout .item .lbl { font-size: 0.6rem; color: var(--text2); margin-top: 1px; }
+
+.comp-type { font-size: 0.85rem; font-weight: 700; text-align: center; padding: 6px; border-radius: 5px;
+             margin-bottom: 8px; font-family: var(--mono); letter-spacing: 0.03em; }
+.comp-type.lead { background: rgba(0,188,212,0.12); color: var(--cyan); border: 1px solid rgba(0,188,212,0.3); }
+.comp-type.lag { background: rgba(240,136,62,0.12); color: var(--orange); border: 1px solid rgba(240,136,62,0.3); }
+.comp-type.unity { background: rgba(139,148,158,0.08); color: var(--text2); border: 1px solid var(--border); }
+
+.insight { font-size: 0.68rem; color: var(--text2); line-height: 1.5; padding: 7px 9px; background: var(--bg); border-radius: 5px; border-left: 2px solid var(--accent); }
+.comp-info { font-family: var(--mono); font-size: 0.66rem; background: var(--bg); border-radius: 5px; padding: 7px 9px; line-height: 1.5; color: var(--text2); }
+
+.plot-box { flex: 1; min-height: 0; }
+
+@media (max-width: 800px) {
+  html, body { height: auto; overflow: auto; }
+  .layout { grid-template-columns: 1fr; height: auto; }
+  .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: none; overflow-y: visible; padding: 10px 10px; }
+  .main { min-height: auto; overflow: visible; }
+  .plot-box { height: min(50vw, 340px); min-height: 260px; }
+  .header { padding: 12px 14px; }
+  .header h1 { font-size: 1rem; }
+  .param-row input[type=range] { height: 6px; min-height: 28px; accent-color: var(--accent); }
+  .param-row input[type=range]::-webkit-slider-thumb { width: 24px; height: 24px; }
+  .param-row label { font-size: 0.78rem; }
+  .param-section h2 { font-size: 0.8rem; }
+  .readout .item .val { font-size: 1.1rem; }
+  .insight, .comp-info { font-size: 0.72rem; }
+  .comp-type { font-size: 0.92rem; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>超前 / 滞后<span>校正器探索工具</span></h1>
+  <div class="sub">
+    被控对象 G(s) = 1 / s(s+2) — 1 型、二阶系统。  C(s) = K·(s+z)/(s+p) — 统一的零极点形式。
+  </div>
+</div>
+
+<div class="layout">
+  <div class="sidebar">
+    <div class="comp-type" id="compType">超前</div>
+
+    <div class="param-section">
+      <h2>▼ 零点位置 — z</h2>
+      <div class="param-row">
+        <label>z <span id="zVal">2.0</span></label>
+        <input type="range" id="z" min="-1" max="1.699" step="0.005" value="0.301">
+      </div>
+    </div>
+
+    <div class="param-section">
+      <h2>▲ 极点位置 — p</h2>
+      <div class="param-row">
+        <label>p <span id="pVal">10.0</span></label>
+        <input type="range" id="p" min="-1" max="1.699" step="0.005" value="1.0">
+      </div>
+    </div>
+
+    <div class="param-section">
+      <h2>⚙ 总增益 — K</h2>
+      <div class="param-row">
+        <label>K <span id="kVal">1.00</span></label>
+        <input type="range" id="gainK" min="0.1" max="20" step="0.05" value="1">
+      </div>
+    </div>
+
+    <div class="readout">
+      <div class="item"><div class="val" id="pmVal" style="color:var(--cyan)">--°</div><div class="lbl">相位裕度 (phase margin)</div></div>
+      <div class="item"><div class="val" id="gmVal" style="color:var(--orange)">-- dB</div><div class="lbl">幅值裕度 (gain margin)</div></div>
+      <div class="item"><div class="val" id="wcVal">--</div><div class="lbl">穿越频率 (crossover frequency) [rad/s]</div></div>
+      <div class="item"><div class="val" id="ssVal">0% (1 型)</div><div class="lbl">阶跃稳态误差</div></div>
+    </div>
+
+    <div class="readout" style="grid-template-columns: 1fr 1fr;">
+      <div class="item"><div class="val" id="kvVal" style="color:var(--purple)">--</div><div class="lbl">速度误差常数 K<sub>v</sub></div></div>
+      <div class="item"><div class="val" id="rampVal" style="color:var(--text2)">--</div><div class="lbl">斜坡稳态误差</div></div>
+    </div>
+
+    <div class="comp-info" id="compText">C(s) = 1 · (s + 2.0) / (s + 10.0)</div>
+    <div class="insight" id="insight" style="margin-top: 6px;">
+      |z|=2.0 &lt; |p|=10.0 → 超前校正 (lead compensator)。把 p 拉向 z 可减弱超前作用；将二者拉开则增强效果。
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="plot-box" id="plotBode" style="flex: 1.2;"></div>
+    <div class="plot-box" id="plotStep" style="flex: 0.8;"></div>
+  </div>
+</div>
+
+<script>
+// ===================== DOM =====================
+const $ = id => document.getElementById(id);
+const sl = { z: $('z'), p: $('p'), gainK: $('gainK') };
+
+// ===================== Plant — G(s) = 1 / s(s+2) = 1 / (s² + 2s) =====================
+// Type-1 (integrator), 2nd order.  Phase: −90° at LF → −180° at HF.
+// Bare closed-loop (C=1): T = G/(1+G) = 1/(s²+2s+1) = 1/(s+1)² — critically damped.
+const P = {
+  num: [1],                // numerator = 1
+  den: [1, 2, 0]           // s² + 2s + 0  (integrator term is the trailing zero)
+};
+
+// ===================== Complex arithmetic =====================
+function cmul(a, b) { return { re: a.re*b.re - a.im*b.im, im: a.re*b.im + a.im*b.re }; }
+function cdiv(a, b) { const d = b.re*b.re + b.im*b.im; return { re: (a.re*b.re + a.im*b.im)/d, im: (a.im*b.re - a.re*b.im)/d }; }
+function cabs(z) { return Math.sqrt(z.re*z.re + z.im*z.im); }
+function carg(z) { return Math.atan2(z.im, z.re); }
+
+function tfEval(num, den, w) {
+  // Evaluate polynomial at s = jω.  Coefficients are in descending powers of s.
+  function polyVal(c, jw) {
+    let r = { re: c[0], im: 0 };
+    for (let i = 1; i < c.length; i++) { r = cmul(r, jw); r.re += c[i]; }
+    return r;
+  }
+  return cdiv(polyVal(num, { re: 0, im: w }), polyVal(den, { re: 0, im: w }));
+}
+
+// ===================== Frequency grid =====================
+const omega = [];
+for (let i = -2; i <= 2.71; i += 0.02) omega.push(Math.pow(10, i));
+// 0.01 .. ~512 rad/s  — covers well below and above z/p range
+
+// ===================== Build compensator C(s) = K·(s+z)/(s+p) =====================
+function buildComp() {
+  // z and p sliders store log10 of the actual value
+  const zLog = sl.z.valueAsNumber;
+  const pLog = sl.p.valueAsNumber;
+  const z = Math.pow(10, zLog);
+  const p = Math.pow(10, pLog);
+  const K = sl.gainK.valueAsNumber;
+
+  // C(s) = K·(s+z)/(s+p) = K·(s + z) / (s + p)
+  // Expand: numerator = K·s + K·z, denominator = s + p
+  const compNum = [K, K * z];     // K·s + K·z
+  const compDen = [1, p];         // s + p
+
+  const isLead = z < p;   // |z| < |p| ⇒ zero closer to origin ⇒ phase lead
+  const isLag  = z > p;   // |p| < |z| ⇒ pole closer to origin ⇒ phase lag
+
+  return { z, p, K, compNum, compDen, isLead, isLag };
+}
+
+// ===================== Polynomial convolution =====================
+function conv(a, b) {
+  const r = new Array(a.length + b.length - 1).fill(0);
+  for (let i = 0; i < a.length; i++)
+    for (let j = 0; j < b.length; j++)
+      r[i + j] += a[i] * b[j];
+  return r;
+}
+
+// ===================== Step response — RK4, observable canonical form =====================
+// Closed loop: T = C·P / (1 + C·P) = L / (1 + L)
+// The equivalent open-loop is L = C·G.  Returns time vector and step response y.
+function simulateStep(compNum, compDen, tEnd, nPts) {
+  // Build closed-loop transfer function T = L / (1 + L)
+  // L_num = compNum ⊗ P.num,  L_den = compDen ⊗ P.den
+  const Ln = conv(compNum, P.num);
+  const Ld = conv(compDen, P.den);
+
+  // 1 + L → denominator of T: L_den + L_num (padded to same length)
+  const maxLen = Math.max(Ln.length, Ld.length);
+  function pad(a, len) {
+    const off = len - a.length;
+    const r = new Array(len).fill(0);
+    for (let i = 0; i < a.length; i++) r[off + i] = a[i];
+    return r;
+  }
+  const Lnp = pad(Ln, maxLen), Ldp = pad(Ld, maxLen);
+  const Tden = Ldp.map((v, i) => v + Lnp[i]);
+  const Tnum = Lnp.slice();
+
+  // Monic denominator
+  const a0 = Tden[0];
+  const a = Tden.map(v => v / a0);
+  const b = Tnum.map(v => v / a0);
+  const n = a.length - 1;  // order of T(s)
+  const D = (b[0] !== undefined && Math.abs(b[0]) > 1e-12) ? b[0] : 0;  // feedthrough
+
+  const dt = tEnd / (nPts - 1);
+  const t = new Array(nPts); for (let i = 0; i < nPts; i++) t[i] = i * dt;
+  const y = new Array(nPts).fill(0);
+
+  if (n <= 0) { for (let i = 0; i < nPts; i++) y[i] = D; return { t, y }; }
+
+  // Observable canonical form:  ẋ = A x + b̃ u,  y = C x + D u
+  // where C = [1 0 … 0], A has −a_{i+1} in first column and identity sub-diagonal.
+  const bShift = new Array(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    const bi1 = (i + 1 < b.length) ? b[i + 1] : 0;
+    bShift[i] = bi1 - D * a[i + 1];
+  }
+
+  // Build A matrix (row-major, n×n)
+  const A = new Array(n * n).fill(0);
+  for (let i = 0; i < n; i++) {
+    A[i * n + 0] = -a[i + 1];       // first column = −a_{i+1}
+    if (i < n - 1) A[i * n + i + 1] = 1;  // super-diagonal identity
+  }
+
+  function f(x, u) {
+    const out = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) out[i] += A[i * n + j] * x[j];
+      out[i] += bShift[i] * u;
+    }
+    return out;
+  }
+
+  // RK4 with sub-stepping for accuracy
+  const sub = 10, dtF = dt / sub;
+  const x = new Array(n).fill(0);
+  for (let k = 0; k < nPts; k++) {
+    y[k] = x[0] + D * 1;
+    if (k < nPts - 1) {
+      for (let s = 0; s < sub; s++) {
+        const k1 = f(x, 1);
+        const x2 = x.map((xi, i) => xi + 0.5 * dtF * k1[i]);
+        const k2 = f(x2, 1);
+        const x3 = x.map((xi, i) => xi + 0.5 * dtF * k2[i]);
+        const k3 = f(x3, 1);
+        const x4 = x.map((xi, i) => xi + dtF * k3[i]);
+        const k4 = f(x4, 1);
+        for (let i = 0; i < n; i++) x[i] += (dtF / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+      }
+    }
+  }
+  return { t, y };
+}
+
+// ===================== Update =====================
+function update() {
+  const c = buildComp();
+
+  // ---- Evaluate loop L = C·G at all frequencies ----
+  const bareMag = [], barePhase = [], Lmag = [], Lphase = [];
+  for (const w of omega) {
+    const Pv = tfEval(P.num, P.den, w);
+    bareMag.push(20 * Math.log10(cabs(Pv)));
+    barePhase.push(carg(Pv) * 180 / Math.PI);
+
+    const Cv = tfEval(c.compNum, c.compDen, w);
+    const Lv = cmul(Cv, Pv);
+    Lmag.push(20 * Math.log10(cabs(Lv)));
+    Lphase.push(carg(Lv) * 180 / Math.PI);
+  }
+
+  // ---- Find 0 dB crossover and phase margin ----
+  let wcp = null, pm = null;
+  for (let i = 1; i < omega.length; i++) {
+    if (Lmag[i - 1] >= 0 && Lmag[i] < 0) {
+      const t = Lmag[i - 1] / (Lmag[i - 1] - Lmag[i]);
+      wcp = omega[i - 1] + t * (omega[i] - omega[i - 1]);
+      pm = Lphase[i - 1] + t * (Lphase[i] - Lphase[i - 1]) + 180;
+      break;
+    }
+  }
+
+  // ---- Find −180° crossing and gain margin ----
+  // For type-1 plant, phase may cross −180° once or not at all (if lead is strong enough).
+  let gm = Infinity, wcg = null;
+  for (let i = 1; i < omega.length; i++) {
+    if (Lphase[i - 1] >= -180 && Lphase[i] < -180) {
+      const t = (Lphase[i - 1] + 180) / (Lphase[i - 1] - Lphase[i]);
+      wcg = omega[i - 1] + t * (omega[i] - omega[i - 1]);
+      gm = -(Lmag[i - 1] + t * (Lmag[i] - Lmag[i - 1]));
+      break;
+    }
+  }
+  // If no crossing found, estimate GM from closest approach
+  if (gm === Infinity) {
+    let minDist = Infinity, bestM = 0;
+    for (let i = 0; i < omega.length; i++) {
+      const d = Math.abs(Lphase[i] + 180);
+      if (d < minDist) { minDist = d; bestM = -Lmag[i]; }
+    }
+    if (bestM > 0) gm = bestM;  // gain margin: how many dB we can increase gain before instability
+  }
+
+  // ---- Velocity error constant K_v = lim_{s→0} s·L(s) ----
+  // L(s) = K·(s+z)/(s+p) · 1/(s(s+2))
+  // s·L(s) = K·(s+z)/(s+p) · 1/(s+2)
+  // K_v = lim_{s→0} s·L(s) = K·z/(p·2) = K·z/(2p)
+  const Kv = c.K * c.z / (2 * c.p);
+  const rampSSErr = 1 / Kv;  // ramp steady-state error = 1/K_v
+
+  // ---- Step responses ----
+  const stepComp = simulateStep(c.compNum, c.compDen, 10, 600);
+  // Bare: C(s) = 1  →  compNum = [1], compDen = [1]
+  const stepBare = simulateStep([1], [1], 10, 600);
+
+  // ====== Bode plot (dual y-axis) ======
+  const shapes = [];
+  const annotations = [];
+
+  // Vertical dashed line at 0 dB crossover → where PM is read
+  if (wcp !== null && pm !== null) {
+    shapes.push({
+      type: 'line', x0: wcp, y0: -100, x1: wcp, y1: 100,
+      line: { color: 'rgba(255,255,255,0.4)', width: 1.5, dash: 'dash' }
+    });
+    // PM annotation
+    annotations.push({
+      x: wcp, y: pm - 180, xref: 'x', yref: 'y2',
+      text: `相位裕度 = ${pm.toFixed(1)}°`,
+      showarrow: false,
+      font: { color: '#00bcd4', size: 11 },
+      bgcolor: 'rgba(0,0,0,0.7)', borderpad: 4,
+      xanchor: 'left', xshift: 8
+    });
+  }
+
+  // GM vertical line at −180° crossing
+  if (gm !== Infinity && wcg !== null) {
+    shapes.push({
+      type: 'line', x0: wcg, y0: -100, x1: wcg, y1: 100,
+      line: { color: 'rgba(240,136,62,0.5)', width: 1.2, dash: 'dash' }
+    });
+    annotations.push({
+      x: wcg, y: 3, xref: 'x', yref: 'y',
+      text: `幅值裕度 = ${gm.toFixed(1)} dB`,
+      showarrow: false,
+      font: { color: '#f0883e', size: 10 },
+      bgcolor: 'rgba(0,0,0,0.7)', borderpad: 4,
+      xanchor: 'left', xshift: 6
+    });
+  }
+
+  // Horizontal line at −180° on phase axis
+  shapes.push({
+    type: 'line', x0: omega[0], y0: -180, x1: omega[omega.length - 1], y1: -180,
+    yref: 'y2', line: { color: '#f85149', width: 0.6, dash: 'dot' }
+  });
+
+  const magData = [
+    { x: omega, y: bareMag, type: 'scatter', mode: 'lines',
+      line: { color: '#8b949e', width: 1 }, name: '原始 |G|' },
+    { x: omega, y: Lmag, type: 'scatter', mode: 'lines',
+      line: { color: '#f0883e', width: 2.2 }, name: '|C·G|' },
+    { x: [omega[0], omega[omega.length - 1]], y: [0, 0], type: 'scatter', mode: 'lines',
+      line: { color: '#f85149', width: 0.6, dash: 'dot' }, showlegend: false, hoverinfo: 'none' }
+  ];
+  const phaseData = [
+    { x: omega, y: barePhase, type: 'scatter', mode: 'lines', yaxis: 'y2',
+      line: { color: '#8b949e', width: 1 }, showlegend: false },
+    { x: omega, y: Lphase, type: 'scatter', mode: 'lines', yaxis: 'y2',
+      line: { color: '#00bcd4', width: 2.2 }, name: '∠C·G' },
+    { x: wcp !== null ? [wcp] : [], y: pm !== null ? [pm - 180] : [],
+      type: 'scatter', mode: 'markers', yaxis: 'y2',
+      marker: { color: '#00bcd4', size: 8, symbol: 'circle-open', line: { width: 2 } },
+      showlegend: false, hoverinfo: 'skip' }
+  ];
+
+  Plotly.react('plotBode', [...magData, ...phaseData], {
+    paper_bgcolor: '#0d1117', plot_bgcolor: '#0d1117',
+    font: { color: '#8b949e', size: 10 },
+    xaxis: { title: '频率 [rad/s]', type: 'log', gridcolor: 'rgba(255,255,255,0.05)',
+             dtick: 1, range: [Math.log10(omega[0]), Math.log10(omega[omega.length - 1])] },
+    yaxis: { title: '幅值 [dB]', gridcolor: 'rgba(255,255,255,0.05)',
+             range: [-120, 120] },
+    yaxis2: { title: '相位 [°]', overlaying: 'y', side: 'right',
+              gridcolor: 'rgba(255,255,255,0)', range: [-360, 45] },
+    margin: { l: 50, r: 50, t: 35, b: 45 },
+    legend: { x: 0.01, y: 0.01, font: { size: 9, color: '#8b949e' }, bgcolor: 'rgba(0,0,0,0.3)' },
+    title: { text: '开环波特图 (Bode plot) — <span style="color:#8b949e">原始</span> vs <span style="color:#f0883e">|C·G|</span> | <span style="color:#00bcd4">∠C·G</span>  |  点线 = 0 dB / −180°',
+             font: { size: 11, color: '#e6edf3' } },
+    shapes: shapes,
+    annotations: annotations
+  });
+
+  // ====== Step plot ======
+  Plotly.react('plotStep', [
+    { x: stepBare.t, y: stepBare.y, type: 'scatter', mode: 'lines',
+      line: { color: '#8b949e', width: 1 }, name: '原始 (C=1)' },
+    { x: stepComp.t, y: stepComp.y, type: 'scatter', mode: 'lines',
+      line: { color: '#7c4dff', width: 2.2 }, name: '校正后' },
+    { x: [0, 10], y: [1, 1], type: 'scatter', mode: 'lines',
+      line: { color: '#8b949e', width: 0.5, dash: 'dot' }, showlegend: false, hoverinfo: 'none' }
+  ], {
+    paper_bgcolor: '#0d1117', plot_bgcolor: '#0d1117',
+    font: { color: '#8b949e', size: 10 },
+    xaxis: { title: '时间 [s]', gridcolor: 'rgba(255,255,255,0.05)' },
+    yaxis: { title: 'y(t)', gridcolor: 'rgba(255,255,255,0.05)', range: [-0.05, 1.6] },
+    margin: { l: 45, r: 15, t: 30, b: 40 },
+    legend: { x: 0.01, y: 0.99, font: { size: 9, color: '#8b949e' }, bgcolor: 'rgba(0,0,0,0.3)' },
+    title: { text: '闭环阶跃响应', font: { size: 11, color: '#e6edf3' } }
+  });
+
+  // ====== Readouts ======
+  $('pmVal').textContent = pm !== null ? pm.toFixed(1) + '°' : '不适用';
+  $('pmVal').style.color = pm !== null ? (pm < 30 ? '#f85149' : pm < 50 ? '#f0883e' : 'var(--cyan)') : 'var(--text2)';
+
+  $('gmVal').textContent = gm !== Infinity ? gm.toFixed(1) + ' dB' : '∞';
+  $('gmVal').style.color = gm !== Infinity ? (gm < 6 ? '#f85149' : 'var(--orange)') : 'var(--cyan)';
+
+  $('wcVal').textContent = wcp !== null ? wcp.toFixed(2) : '不适用';
+  $('ssVal').textContent = '0% (1 型)';
+
+  $('kvVal').textContent = Kv.toFixed(3);
+  $('rampVal').textContent = (rampSSErr * 100).toFixed(1) + '%';
+
+  // ====== Slider value labels ======
+  $('zVal').textContent = c.z.toFixed(2);
+  $('pVal').textContent = c.p.toFixed(2);
+  $('kVal').textContent = c.K.toFixed(2);
+
+  // ====== Controller TF display ======
+  function fmtVal(v) {
+    if (Math.abs(v) < 1e-8) return '0';
+    return v.toFixed(3);
+  }
+  // C(s) = K·(s+z)/(s+p) = (K·s + K·z)/(s + p)
+  const numStr = `${fmtVal(c.K)} s + ${fmtVal(c.K * c.z)}`;
+  const denStr = `s + ${fmtVal(c.p)}`;
+  $('compText').innerHTML =
+    `<b>C(s) =</b><br>` +
+    `<span style="font-size:0.75em;color:var(--accent)">${numStr}</span><br>` +
+    `<span style="border-top:1px solid var(--text2);padding-top:1px">${denStr}</span><br>` +
+    `<span style="font-size:0.7em;color:var(--text2)">= ${fmtVal(c.K)} · (s + ${fmtVal(c.z)}) / (s + ${fmtVal(c.p)})</span>`;
+
+  // ====== Compensator type badge ======
+  const typeEl = $('compType');
+  typeEl.classList.remove('lead', 'lag', 'unity');
+  if (c.isLead) {
+    typeEl.textContent = '超前  |z| < |p|';
+    typeEl.classList.add('lead');
+  } else if (c.isLag) {
+    typeEl.textContent = '滞后  |p| < |z|';
+    typeEl.classList.add('lag');
+  } else {
+    typeEl.textContent = '单位增益  z = p';
+    typeEl.classList.add('unity');
+  }
+
+  // ====== Insight ======
+  let insight = '';
+
+  // Lead/lag core explanation
+  if (c.isLead) {
+    const ratio = c.p / c.z;
+    insight += `|z|=${c.z.toFixed(1)} < |p|=${c.p.toFixed(1)} → <b>超前 (lead)</b>。`;
+    insight += `零点更靠近原点，带来相位提升。`;
+    if (ratio > 10) insight += `比值 p/z=${ratio.toFixed(0)}× — 强超前，相位裕度大幅提升。`;
+    else if (ratio > 3) insight += `比值 p/z=${ratio.toFixed(1)}× — 中等超前。`;
+    else insight += `比值 p/z=${ratio.toFixed(1)}× — 轻微超前，接近单位增益。`;
+  } else if (c.isLag) {
+    const ratio = c.z / c.p;
+    insight += `|p|=${c.p.toFixed(1)} < |z|=${c.z.toFixed(1)} → <b>滞后 (lag)</b>。`;
+    insight += `极点更靠近原点，衰减高频增益。`;
+    if (ratio > 10) insight += `比值 z/p=${ratio.toFixed(0)}× — 强滞后，直流增益提升 ${ratio.toFixed(0)}×。`;
+    else if (ratio > 3) insight += `比值 z/p=${ratio.toFixed(1)}× — 中等滞后。`;
+    else insight += `比值 z/p=${ratio.toFixed(1)}× — 轻微滞后，接近单位增益。`;
+  } else {
+    insight += `z = p → <b>单位增益</b>（零极点对消）。C(s) = K。`;
+  }
+
+  // K commentary
+  if (c.K > 5) insight += `K=${c.K.toFixed(1)} — 高增益将穿越频率推高 → 更快但更不稳定。`;
+  else if (c.K < 0.5) insight += `K=${c.K.toFixed(2)} — 低增益将穿越频率拉低 → 更慢但更稳定。`;
+
+  // PM quality
+  if (pm !== null) {
+    if (pm < 30) insight += '⚠ 相位裕度 < 30° — 振荡严重。';
+    else if (pm < 50) insight += '相位裕度 30–50° — 可接受，有一定超调。';
+    else if (pm < 75) insight += '相位裕度 50–75° — 阻尼良好，阶跃响应干净。';
+    else insight += '相位裕度 > 75° — 非常保守，响应迟缓。';
+  }
+
+  // Kv / ramp error
+  insight += ` K<sub>v</sub>=${Kv.toFixed(2)} → 斜坡误差 ${(rampSSErr*100).toFixed(1)}%。`;
+
+  $('insight').innerHTML = insight;
+}
+
+Object.values(sl).forEach(s => s.addEventListener('input', update));
+update();
+</script>
+</body>
+</html>
